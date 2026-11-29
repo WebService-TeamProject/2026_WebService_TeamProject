@@ -27,6 +27,3 @@ npm --prefix frontend ci
    npm --prefix frontend run dev
    ```
 
-## 테스트
-
-[프론트 화면](http://127.0.0.1:4178/)을 열어 글을 작성하고, 팀원이 같은 DB 설정으로 실행한 화면에서도 글이 보이는지 확인합니다. 글쓰기에는 [등록된 테스트 계정](backend/backend/README.md)이 필요하며, 글은 로그인 없이 볼 수 있습니다. API는 [Swagger](http://127.0.0.1:8083/swagger-ui/index.html)에서 확인할 수 있습니다.
