@@ -1,0 +1,16 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "npm run build -- --shared-posts",
+  "outputDirectory": "dist",
+  "rewrites": [
+    {
+      "source": "/api/posts",
+      "destination": "https://two026-webservice-teamproject.onrender.com/api/posts"
+    },
+    {
+      "source": "/api/posts/:path",
+      "destination": "https://two026-webservice-teamproject.onrender.com/api/posts/:path"
+    }
+  ]
+}
