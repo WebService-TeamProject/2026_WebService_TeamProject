@@ -11,6 +11,14 @@
     {
       "source": "/api/posts/:path",
       "destination": "https://two026-webservice-teamproject.onrender.com/api/posts/:path"
+    },
+    {
+      "source": "/api/posts/:id/comments",
+      "destination": "https://two026-webservice-teamproject.onrender.com/api/posts/:id/comments"
+    },
+    {
+      "source": "/api/comments/:id",
+      "destination": "https://two026-webservice-teamproject.onrender.com/api/comments/:id"
     }
   ]
 }

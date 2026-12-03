@@ -22,4 +22,7 @@ public class Account {
     String passwordHash() {
         return passwordHash;
     }
+    public Long getId() {
+        return id;
+    }
 }
