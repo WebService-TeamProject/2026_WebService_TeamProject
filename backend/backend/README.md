@@ -12,3 +12,9 @@ VALUES ('test@example.com', '<BCrypt 해시>');
 `./gradlew bootRun`으로 실행하고 `http://localhost:8080/swagger-ui/index.html`에 접속한다. 목록·상세 조회는 바로 실행할 수 있다. 작성·수정·삭제는 **Authorize**에서 테스트 계정 이메일과 비밀번호를 입력한 뒤 실행한다. 작성·수정 요청에는 `category`, `title`, `body`를 넣는다. 카테고리는 `진로`, `학업`, `관계`, `일상` 중 하나를 사용한다.
 
 배포 환경에서는 HTTP Basic 자격 증명 전송에 HTTPS를 사용한다.
+
+## 상담 API
+
+로컬에서는 이 디렉터리의 `.env`에 있는 `GEMINI_API`를 읽습니다. 배포 환경에서는 같은 이름의 환경 변수를 백엔드에 등록합니다. 기본 모델은 `gemini-3-flash-preview`이며 `GEMINI_MODEL`로 바꿀 수 있습니다.
+
+`GET /api/chat`은 CSRF 쿠키를 발급합니다. `POST /api/chat`은 기존 계정 인증과 CSRF 헤더를 요구하며 최근 메시지와 선택한 게시글 내용을 Gemini에 보내 답변을 반환합니다. 상담 기록은 브라우저에 저장됩니다.

@@ -13,7 +13,7 @@ npm --prefix frontend ci
 ## 실행
 
 1. 팀에서 처음 DB를 준비할 때 [게시글 테이블 SQL](backend/backend/db/create-posts.sql)과 [작성자 테이블 SQL](backend/backend/db/add-post-authors.sql)을 순서대로 실행합니다.
-2. `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 실행 환경에 설정하고 백엔드를 실행합니다.
+2. `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 실행 환경에 설정합니다. 상담을 사용하려면 `backend/backend/.env` 또는 백엔드 실행 환경에 `GEMINI_API`를 지정합니다. 그런 다음 백엔드를 실행합니다.
 
    ```sh
    cd backend/backend

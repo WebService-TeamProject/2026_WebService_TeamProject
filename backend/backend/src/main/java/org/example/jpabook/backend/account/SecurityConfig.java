@@ -34,6 +34,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/posts/*/comments").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/comments/*").authenticated()
                         .requestMatchers(HttpMethod.DELETE, "/api/comments/*").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/chat").authenticated()
                         .anyRequest().permitAll())
                 .httpBasic(Customizer.withDefaults())
                 .build();
