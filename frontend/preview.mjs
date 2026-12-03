@@ -22,7 +22,7 @@ createServer(async (req, res) => {
         /^\/api\/posts\/\d+\/comments$/.test(url.pathname) ||
         /^\/api\/comments\/\d+$/.test(url.pathname);
 
-    if (isPostApi || isCommentApi) {
+    if (isPostApi || isCommentApi || url.pathname === '/api/chat') {
         const upstream = request({
             hostname: '127.0.0.1',
             port: backendPort,
