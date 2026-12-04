@@ -26,14 +26,16 @@ Google Cloud의 웹 애플리케이션 OAuth 클라이언트에서 **승인된 �
 
 로컬에서는 `http://localhost:4178`로 접속한다. 프런트에 접속한 주소와 콜백의 호스트 및 포트가 일치해야 같은 세션 쿠키를 쓸 수 있다. OAuth 요청을 서버가 처리하므로 Google Cloud의 **승인된 JavaScript 원본**은 이 흐름에 필요하지 않다.
 
-로컬에서는 백엔드의 `.env`에 아래 값을 설정한다. 운영에서는 같은 이름을 Render 백엔드 환경변수에 등록하고 콜백 주소만 위 운영 주소로 바꾼다. 클라이언트 보안 비밀번호는 백엔드에만 저장한다.
+로컬에서는 백엔드가 `.env`를 Spring properties 파일로 읽으므로 아래 형식으로 설정한다. 클라이언트 보안 비밀번호는 백엔드에만 저장한다.
 
 ```dotenv
-SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_GOOGLE_CLIENTID=발급받은_클라이언트_ID
-SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_GOOGLE_CLIENTSECRET=발급받은_클라이언트_보안_비밀번호
-SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_GOOGLE_REDIRECTURI=http://localhost:4178/login/oauth2/code/google
-SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_GOOGLE_SCOPE=openid,email
+spring.security.oauth2.client.registration.google.client-id=발급받은_클라이언트_ID
+spring.security.oauth2.client.registration.google.client-secret=발급받은_클라이언트_보안_비밀번호
+spring.security.oauth2.client.registration.google.redirect-uri=http://localhost:4178/login/oauth2/code/google
+spring.security.oauth2.client.registration.google.scope=openid,email
 ```
+
+운영에서는 Render 백엔드에 `SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_GOOGLE_CLIENTID`, `SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_GOOGLE_CLIENTSECRET`, `SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_GOOGLE_REDIRECTURI`, `SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_GOOGLE_SCOPE`를 환경변수로 등록한다. 콜백은 위 운영 주소를 사용한다.
 
 설정 후 앱을 다시 실행한다. 처음 Google로 로그인하면 계정이 생성되고, 다음 로그인부터 기존 계정에 접속한다. 같은 이메일을 사용하는 기존 계정이 있다면 기존 이메일과 비밀번호로 로그인한다. Google 계정과 기존 계정의 연결은 별도 기능이다.
 
