@@ -5,6 +5,10 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/api/auth/:path",
+      "destination": "https://two026-webservice-teamproject.onrender.com/api/auth/:path"
+    },
+    {
       "source": "/api/chat",
       "destination": "https://two026-webservice-teamproject.onrender.com/api/chat"
     },

@@ -12,19 +12,18 @@ function csrfToken() {
     return document.cookie.split('; ').find(cookie => cookie.startsWith(prefix))?.slice(prefix.length);
 }
 
-export async function requestChatReply(chat, authorization) {
+export async function requestChatReply(chat) {
     if (!csrfToken()) {
-        // Spring Security clears the CSRF cookie after a Basic-authenticated request.
-        const prepared = await fetch('/api/chat', {cache: 'no-store'}).catch(() => null);
+        const prepared = await fetch('/api/chat', {credentials: 'same-origin', cache: 'no-store'}).catch(() => null);
         if (!prepared?.ok || !csrfToken()) throw Error('상담 서버에 연결하지 못했어요.');
     }
     const response = await fetch('/api/chat', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: {
             'Content-Type': 'application/json',
             'X-Requested-With': 'XMLHttpRequest',
-            'X-XSRF-TOKEN': csrfToken(),
-            Authorization: authorization
+            'X-XSRF-TOKEN': csrfToken()
         },
         body: JSON.stringify(chatPayload(chat))
     }).catch(() => null);

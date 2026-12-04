@@ -1,11 +1,12 @@
 import React,{createContext,useContext,useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import * as M from './model.js';
-import {postAuthorization, postRequest, sharedPost, sharedPosts} from './post-api.js';
+import {postRequest, sharedPost, sharedPosts} from './post-api.js';
 import './styles.css';
 import {commentRequest, sharedComment} from './comment-api.js';
 import {requestChatReply} from './chat-api.js';
 import {likeRequest} from './like-api.js';
+import {currentSession, logIn, logOut} from './auth-api.js';
 
 const Ctx=createContext(null),useApp=()=>useContext(Ctx);
 const paths={leaf:<path d="M20 3C7 1 1 8 6 15c7 5 14-1 14-12ZM4 21 16 9"/>,chat:<><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H5l-3 2v-9.5a9.5 9.5 0 0 1 19-1Z"/><path d="M7 11h.01M11 11h.01M15 11h.01"/></>,spark:<path d="m12 3 2.6 6.4L21 12l-6.4 2.6L12 21l-2.6-6.4L3 12l6.4-2.6L12 3Z"/>,book:<path d="M12 5C8 3 5 3 2 4v15c4-1 7-1 10 1 3-2 6-2 10-1V4c-4-1-7-1-10 1Zm0 0v15"/>,user:<><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></>,pen:<><path d="m16 3 5 5L9 20l-6 1 1-6L16 3Z"/><path d="m13 6 5 5"/></>,lock:<><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></>,heart:<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/>,more:<><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></>,close:<path d="m6 6 12 12M18 6 6 18"/>,menu:<path d="M4 6h16M4 12h16M4 18h16"/>,flag:<><path d="M5 21V3m0 0c5-4 9 4 14 0v10c-5 4-9-4-14 0"/></>,logout:<><path d="M9 4H4v16h5M10 12h11m-4-4 4 4-4 4"/></>,plus:<path d="M12 5v14M5 12h14"/>,check:<path d="m5 12 4 4L19 6"/>,chevron:<path d="m8 10 4 4 4-4"/>,clock:<><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></>};
@@ -32,6 +33,8 @@ function App(){
     const ref = useRef(db), postVersion = useRef(0), credentials = useRef(null);
     const [postStatus, setPostStatus] = useState(sharedPosts ? 'loading' : 'ready');
     const [confirmBusy, setConfirmBusy] = useState(false);
+    const [sessionStatus, setSessionStatus] = useState(sharedPosts ? 'loading' : 'ready');
+    const [logoutBusy, setLogoutBusy] = useState(false);
     const [likeStates, setLikeStates] = useState({});
     const [userId, setUserId] = useState(() => {
         if (sharedPosts) return null;
@@ -51,7 +54,7 @@ function App(){
         }
         const account = credentials.current;
         if (account?.id !== chat.userId) throw Error('로그인 후 상담할 수 있어요.');
-        const reply = await requestChatReply(chat, account.authorization);
+        const reply = await requestChatReply(chat);
         return credentials.current === account ? reply : null;
     }
 
@@ -69,7 +72,6 @@ function App(){
 
         const saved = await commentRequest('/posts/' + postId.slice(3) + '/comments', {
             method: 'POST',
-            authorization: account.authorization,
             data: {body}
         });
 
@@ -99,7 +101,6 @@ function App(){
 
         const saved = await commentRequest('/comments/' + comment.id.slice('db-comment-'.length), {
             method: 'PUT',
-            authorization: account.authorization,
             data: {body}
         });
 
@@ -128,8 +129,7 @@ function App(){
         }
 
         await commentRequest('/comments/' + commentId.slice('db-comment-'.length), {
-            method: 'DELETE',
-            authorization: account.authorization
+            method: 'DELETE'
         });
 
         if (credentials.current !== account) {
@@ -154,8 +154,7 @@ function App(){
         }
 
         const result = await likeRequest(postId.slice(3), {
-            method: liked ? 'POST' : 'DELETE',
-            authorization: account.authorization
+            method: liked ? 'POST' : 'DELETE'
         });
 
         if (credentials.current !== account) {
@@ -175,9 +174,7 @@ function App(){
 
         const account = credentials.current;
 
-        const result = await likeRequest(postId.slice(3), {
-            authorization: account?.authorization
-        });
+        const result = await likeRequest(postId.slice(3));
 
         if (credentials.current !== account) {
             return;
@@ -195,9 +192,7 @@ function App(){
 
         const account = credentials.current;
 
-        const comments = await commentRequest('/posts/' + postId.slice(3) + '/comments', {
-            authorization: account?.authorization
-        });
+        const comments = await commentRequest('/posts/' + postId.slice(3) + '/comments');
 
         if (credentials.current !== account) {
             return;
@@ -220,7 +215,7 @@ function App(){
         try {
             const [posts, mine] = await Promise.all([
                 postRequest(),
-                account ? postRequest('/mine', {authorization: account.authorization}) : []
+                account ? postRequest('/mine') : []
             ]);
             if (requestVersion !== postVersion.current) return;
             const ownIds = new Set(mine.map(post => post.id));
@@ -233,33 +228,71 @@ function App(){
         }
     }
     useEffect(() => {
-        if (!sharedPosts) return;
+        if (!sharedPosts || sessionStatus !== 'ready') return;
 
         setLikeStates({});
         refreshPosts();
 
         window.addEventListener('focus', refreshPosts);
         return () => window.removeEventListener('focus', refreshPosts);
-    }, [userId]);
+    }, [userId, sessionStatus]);
 
-    async function signInToPosts(email, password) {
-        const authorization = postAuthorization(email, password);
-        await postRequest('/mine', {authorization});
+    async function setSessionAccount({email}) {
         const id = 'shared-' + await hashPassword(email.toLowerCase());
         const account = {id, name: email.split('@')[0], role: 'USER'};
-        postVersion.current++;
-        credentials.current = {id, authorization};
+        if (userId !== id) {
+            postVersion.current++;
+            setPostStatus('loading');
+        }
+        credentials.current = account;
         commit(data => ({...data, users: [...data.users.filter(person => person.id !== id), account]}));
-        setPostStatus('loading');
         setUserId(id);
         return account;
+    }
+
+    async function signInToPosts(email, password) {
+        return setSessionAccount(await logIn(email, password));
+    }
+
+    async function restoreSession() {
+        setSessionStatus('loading');
+        try {
+            const account = await currentSession();
+            if (account) await setSessionAccount(account);
+            setSessionStatus('ready');
+        } catch {
+            setSessionStatus('error');
+        }
+    }
+
+    useEffect(() => {
+        if (sharedPosts) restoreSession();
+    }, []);
+
+    async function signOut() {
+        setLogoutBusy(true);
+        try {
+            if (sharedPosts) await logOut();
+            credentials.current = null;
+            postVersion.current++;
+            if (sharedPosts) commit(data => ({
+                ...data, posts: data.posts.map(post => ({...post, userId: undefined}))
+            }));
+            setUserId(null);
+            go('/community');
+            notify('로그아웃했어요.');
+        } catch {
+            notify('로그아웃하지 못했어요. 다시 시도해주세요.');
+        } finally {
+            setLogoutBusy(false);
+        }
     }
 
     async function savePost(form, id) {
         if (sharedPosts) {
             const account = credentials.current;
             const saved = await postRequest(id ? '/' + id.slice(3) : '', {
-                method: id ? 'PUT' : 'POST', authorization: account?.authorization, data: form
+                method: id ? 'PUT' : 'POST', data: form
             });
             postVersion.current++;
             setPostStatus('ready');
@@ -278,7 +311,7 @@ function App(){
 
     async function deletePost(id) {
         if (sharedPosts) {
-            await postRequest('/' + id.slice(3), {method: 'DELETE', authorization: credentials.current?.authorization});
+            await postRequest('/' + id.slice(3), {method: 'DELETE'});
             postVersion.current++;
             commit(data => ({
                 ...data,
@@ -310,6 +343,10 @@ function App(){
     }, [userId]);
     useEffect(()=>{if(!notice)return;const t=setTimeout(()=>setNotice(''),4200);return()=>clearTimeout(t);},[notice]);
     useEffect(()=>setMobile(false),[route.full]);useEffect(()=>{const m=matchMedia('(max-width:820px)');const fn=e=>setNarrow(e.matches);m.addEventListener('change',fn);return()=>m.removeEventListener('change',fn);},[]);
+    if (sessionStatus === 'loading') return <div role="status"><Empty title="로그인 상태를 확인하고 있어요"/></div>;
+    if (sessionStatus === 'error') return <Empty title="로그인 상태를 확인하지 못했어요"
+        action={<Button onClick={restoreSession}>다시 시도</Button>}/>;
+
     const needUser=()=>{if(user)return true;go('/login?next='+encodeURIComponent(route.full));notify('로그인 후 이용해주세요.');return false;};
     const startChat=post=>{setModal(null);if(!user){go('/login?next='+encodeURIComponent('/chat/new'+(post?'?post='+post.id:'')));return;}let id;commit(d=>{const result=M.createChat(d,user.id,post);id=result.id;return result.db;});go('/chat/'+id,true);};
     const confirm=(title,body,onConfirm,label='삭제하기')=>setModal({type:'confirm',title,body,onConfirm,label});
@@ -321,14 +358,7 @@ function App(){
             ? <Empty title="게시글을 불러오고 있어요"/>
             : <Empty title="게시글을 불러오지 못했어요" action={<Button onClick={refreshPosts}>다시 시도</Button>}/>;
     }
-    return <Ctx.Provider value={ctx}><div className="app-shell"><button className={'sidebar-scrim '+(mobile?'visible':'')} onClick={()=>setMobile(false)} aria-label="메뉴 닫기" tabIndex={mobile?0:-1}/><aside className={'sidebar '+(mobile?'open':'')} inert={narrow&&!mobile?'':undefined} aria-hidden={narrow&&!mobile?true:undefined}><a className="brand" href="#/community"><span className="brand-mark"><Icon name="leaf" size={24}/></span><span>마음, 쉼</span></a><p className="brand-caption">마음이 잠시 쉬어가는 곳</p><nav aria-label="주요 메뉴">{[['community','고민 나누기','chat','/community'],['ai','AI 상담','spark','/chat'],['history','상담 기록','book','/history'],['activity','내 활동','user','/activity'],...(user?.role==='ADMIN'?[['reports','신고 관리','flag','/reports']]:[])].map(([key,label,icon,to])=><a key={key} href={'#'+to} className={'nav-item '+(section===key?'selected':'')} aria-current={section===key?'page':undefined}><Icon name={icon}/>{label}</a>)}</nav><div className="sidebar-bottom"><div className="reminder"><Icon name="leaf" size={22}/><strong>오늘도 충분히<br/>잘하고 있어요.</strong><span>잠깐 쉬어가도 괜찮아요.</span></div><a className="sidebar-profile" href={user?'#/activity':'#/login'}><Avatar label={user?.name?.slice(0,1)||'쉼'}/><span><strong>{user?user.name+'님':'반가워요'}</strong><small>{user?'나만의 작은 쉼터':'로그인하고 마음을 나눠요'}</small></span></a></div></aside><main className="main"><header className="topbar"><div className="topbar-left"><button className="icon-button mobile-menu" onClick={()=>setMobile(!mobile)} aria-label="주요 메뉴 열기"><Icon name="menu"/></button><span>마음의 속도에 맞춰, 천천히</span></div><div className="topbar-actions"><span className="preview-pill">{sharedPosts ? '공유 게시판' : '프론트 미리보기'}</span>{user?<><a className="account-link" href="#/activity"><Avatar label={user.name.slice(0,1)}/><span>{user.name}님</span></a><button className="text-button logout" onClick={()=>{
-        credentials.current = null;
-        postVersion.current++;
-        if (sharedPosts) commit(data => ({
-            ...data, posts: data.posts.map(post => ({...post, userId: undefined}))
-        }));
-        setUserId(null);
-        go('/community');notify('로그아웃했어요.');}}>로그아웃</button></>:<LinkButton secondary to="/login">로그인</LinkButton>}</div></header><div className="page-content">{page}</div><footer className="footer"><span>마음, 쉼</span><span>{sharedPosts ? '게시글은 공유됩니다. 댓글, 공감, 신고, 상담 기록은 이 브라우저에 저장돼요.' : '예시 데이터로 동작하는 화면입니다. 입력 내용은 이 브라우저에만 저장되며, AI 답변은 예시예요.'}</span></footer></main></div>{notice&&<div className="toast" role="status"><Icon name="check"/><span>{notice}</span><button aria-label="알림 닫기" className="icon-button" onClick={()=>setNotice('')}><Icon name="close" size={16}/></button></div>}{modal?.type==='confirm'&&<Dialog title={modal.title} onClose={()=>setModal(null)}><p className="dialog-description">{modal.body}</p><div className="dialog-actions"><Button secondary disabled={confirmBusy} onClick={()=>setModal(null)}>취소</Button>
+    return <Ctx.Provider value={ctx}><div className="app-shell"><button className={'sidebar-scrim '+(mobile?'visible':'')} onClick={()=>setMobile(false)} aria-label="메뉴 닫기" tabIndex={mobile?0:-1}/><aside className={'sidebar '+(mobile?'open':'')} inert={narrow&&!mobile?'':undefined} aria-hidden={narrow&&!mobile?true:undefined}><a className="brand" href="#/community"><span className="brand-mark"><Icon name="leaf" size={24}/></span><span>마음, 쉼</span></a><p className="brand-caption">마음이 잠시 쉬어가는 곳</p><nav aria-label="주요 메뉴">{[['community','고민 나누기','chat','/community'],['ai','AI 상담','spark','/chat'],['history','상담 기록','book','/history'],['activity','내 활동','user','/activity'],...(user?.role==='ADMIN'?[['reports','신고 관리','flag','/reports']]:[])].map(([key,label,icon,to])=><a key={key} href={'#'+to} className={'nav-item '+(section===key?'selected':'')} aria-current={section===key?'page':undefined}><Icon name={icon}/>{label}</a>)}</nav><div className="sidebar-bottom"><div className="reminder"><Icon name="leaf" size={22}/><strong>오늘도 충분히<br/>잘하고 있어요.</strong><span>잠깐 쉬어가도 괜찮아요.</span></div><a className="sidebar-profile" href={user?'#/activity':'#/login'}><Avatar label={user?.name?.slice(0,1)||'쉼'}/><span><strong>{user?user.name+'님':'반가워요'}</strong><small>{user?'나만의 작은 쉼터':'로그인하고 마음을 나눠요'}</small></span></a></div></aside><main className="main"><header className="topbar"><div className="topbar-left"><button className="icon-button mobile-menu" onClick={()=>setMobile(!mobile)} aria-label="주요 메뉴 열기"><Icon name="menu"/></button><span>마음의 속도에 맞춰, 천천히</span></div><div className="topbar-actions"><span className="preview-pill">{sharedPosts ? '공유 게시판' : '프론트 미리보기'}</span>{user?<><a className="account-link" href="#/activity"><Avatar label={user.name.slice(0,1)}/><span>{user.name}님</span></a><button className="text-button logout" disabled={logoutBusy} onClick={signOut}>로그아웃</button></>:<LinkButton secondary to="/login">로그인</LinkButton>}</div></header><div className="page-content">{page}</div><footer className="footer"><span>마음, 쉼</span><span>{sharedPosts ? '게시글은 공유됩니다. 댓글, 공감, 신고, 상담 기록은 이 브라우저에 저장돼요.' : '예시 데이터로 동작하는 화면입니다. 입력 내용은 이 브라우저에만 저장되며, AI 답변은 예시예요.'}</span></footer></main></div>{notice&&<div className="toast" role="status"><Icon name="check"/><span>{notice}</span><button aria-label="알림 닫기" className="icon-button" onClick={()=>setNotice('')}><Icon name="close" size={16}/></button></div>}{modal?.type==='confirm'&&<Dialog title={modal.title} onClose={()=>setModal(null)}><p className="dialog-description">{modal.body}</p><div className="dialog-actions"><Button secondary disabled={confirmBusy} onClick={()=>setModal(null)}>취소</Button>
         <Button className="danger" disabled={confirmBusy} onClick={async () => {
             setConfirmBusy(true);
             try {

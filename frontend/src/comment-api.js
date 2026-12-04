@@ -1,9 +1,5 @@
-export async function commentRequest(path, {method = 'GET', authorization, data} = {}) {
+export async function commentRequest(path, {method = 'GET', data} = {}) {
     const headers = {'X-Requested-With': 'XMLHttpRequest'};
-
-    if (authorization) {
-        headers.Authorization = authorization;
-    }
 
     if (data) {
         headers['Content-Type'] = 'application/json';
@@ -19,6 +15,7 @@ export async function commentRequest(path, {method = 'GET', authorization, data}
 
     const response = await fetch('/api' + path, {
         method,
+        credentials: 'same-origin',
         headers,
         body: data ? JSON.stringify(data) : undefined
     });
