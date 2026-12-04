@@ -2,6 +2,8 @@
 
 고민을 익명으로 나누는 웹서비스입니다. 게시글은 학교 MariaDB에 저장됩니다.
 
+**운영 사이트** [마음, 쉼 바로가기](https://2026webserviceteamproject-frontend.vercel.app)
+
 ## 설치
 
 JDK 17과 Node.js 20 이상이 필요합니다. 프로젝트를 클론한 뒤 루트에서 실행합니다.
