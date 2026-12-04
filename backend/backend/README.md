@@ -15,6 +15,11 @@ VALUES ('test@example.com', '<BCrypt 해시>');
 
 ## 상담 API
 
-로컬에서는 이 디렉터리의 `.env`에 있는 `GEMINI_API`를 읽습니다. 배포 환경에서는 같은 이름의 환경 변수를 백엔드에 등록합니다. 기본 모델은 `gemini-3-flash-preview`이며 `GEMINI_MODEL`로 바꿀 수 있습니다.
+로컬에서는 이 디렉터리의 `.env`를 읽습니다. 배포 환경에서는 같은 이름의 환경 변수를 백엔드에 등록합니다.
 
-`GET /api/chat`은 CSRF 쿠키를 발급합니다. `POST /api/chat`은 기존 계정 인증과 CSRF 헤더를 요구하며 최근 메시지와 선택한 게시글 내용을 Gemini에 보내 답변을 반환합니다. 상담 기록은 브라우저에 저장됩니다.
+- **Groq**는 `GROQ_API_KEY` 또는 기존 변수 `GROP_API`를 사용합니다. 기본 모델은 `openai/gpt-oss-20b`이며 `GROQ_MODEL`로 변경할 수 있습니다.
+- **Gemini**는 `GEMINI_API`를 사용합니다. 기본 모델은 `gemini-3.1-flash-lite`이며 `GEMINI_MODEL`로 변경할 수 있습니다.
+
+키를 하나만 설정해도 상담을 사용할 수 있습니다. 두 키를 설정하면 Groq를 먼저 호출하고, 호출 실패 또는 빈 응답에는 Gemini를 한 번 호출합니다.
+
+`GET /api/chat`은 CSRF 쿠키를 발급합니다. `POST /api/chat`은 계정 인증과 CSRF 헤더를 요구합니다. 답변 요청에는 최근 메시지와 선택한 게시글 내용이 포함됩니다. 상담 기록은 브라우저에 저장됩니다.

@@ -22,7 +22,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(controllers = ChatController.class, properties = "GEMINI_API=")
+@WebMvcTest(controllers = ChatController.class, properties = {"GROQ_API_KEY=", "GEMINI_API="})
 @Import({ChatService.class, SecurityConfig.class})
 class ChatControllerTest {
     @Autowired
@@ -46,7 +46,7 @@ class ChatControllerTest {
     }
 
     @Test
-    void rejectsInvalidMessagesBeforeCallingGemini() throws Exception {
+    void validatesMessagesAndRequiresAProvider() throws Exception {
         var passwordHash = passwordEncoder.encode("password");
         given(users.loadUserByUsername("tester")).willAnswer(invocation -> User.withUsername("tester")
                 .password(passwordHash).roles("USER").build());
