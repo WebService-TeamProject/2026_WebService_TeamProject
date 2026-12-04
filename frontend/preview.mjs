@@ -24,13 +24,15 @@ createServer(async (req, res) => {
 
     const isLikeApi = /^\/api\/posts\/\d+\/likes$/.test(url.pathname);
 
-    const isAuthApi = /^\/api\/auth\/(me|login|logout)$/.test(url.pathname);
+    const isAuthApi = /^\/api\/auth\/(me|login|logout|providers)$/.test(url.pathname);
+    const isGoogleOAuth = url.pathname === '/oauth2/authorization/google' ||
+        url.pathname === '/login/oauth2/code/google';
 
-    if (isPostApi || isCommentApi || isLikeApi || isAuthApi || url.pathname === '/api/chat') {
+    if (isPostApi || isCommentApi || isLikeApi || isAuthApi || isGoogleOAuth || url.pathname === '/api/chat') {
         const upstream = request({
             hostname: '127.0.0.1',
             port: backendPort,
-            path: url.pathname,
+            path: url.pathname + url.search,
             method: req.method,
             headers: {
                 ...req.headers,
