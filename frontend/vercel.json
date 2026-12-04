@@ -23,6 +23,10 @@
     {
       "source": "/api/comments/:id",
       "destination": "https://two026-webservice-teamproject.onrender.com/api/comments/:id"
+    },
+    {
+      "source": "/api/posts/:id/likes",
+      "destination": "https://two026-webservice-teamproject.onrender.com/api/posts/:id/likes"
     }
-  ]
+    ]
 }
