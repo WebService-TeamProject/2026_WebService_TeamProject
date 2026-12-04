@@ -13,6 +13,30 @@ VALUES ('test@example.com', '<BCrypt 해시>');
 
 배포 환경에서는 HTTP Basic 자격 증명 전송에 HTTPS를 사용한다.
 
+## Google 회원가입·로그인
+
+이 버전의 백엔드를 실행하기 전에 `db/add-post-authors.sql`을 적용한 MariaDB에 [Google 계정 스키마 SQL](db/add-google-accounts.sql)을 실행한다. 기존 계정 데이터는 유지된다.
+
+Google Cloud의 웹 애플리케이션 OAuth 클라이언트에서 **승인된 리디렉션 URI**에 사용할 주소를 추가한다.
+
+| 환경 | 등록할 주소 |
+| --- | --- |
+| 로컬 | `http://localhost:4178/login/oauth2/code/google` |
+| 운영 | `https://2026webserviceteamproject-frontend.vercel.app/login/oauth2/code/google` |
+
+로컬에서는 `http://localhost:4178`로 접속한다. 프런트에 접속한 주소와 콜백의 호스트 및 포트가 일치해야 같은 세션 쿠키를 쓸 수 있다. OAuth 요청을 서버가 처리하므로 Google Cloud의 **승인된 JavaScript 원본**은 이 흐름에 필요하지 않다.
+
+로컬에서는 백엔드의 `.env`에 아래 값을 설정한다. 운영에서는 같은 이름을 Render 백엔드 환경변수에 등록하고 콜백 주소만 위 운영 주소로 바꾼다. 클라이언트 보안 비밀번호는 백엔드에만 저장한다.
+
+```dotenv
+SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_GOOGLE_CLIENTID=발급받은_클라이언트_ID
+SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_GOOGLE_CLIENTSECRET=발급받은_클라이언트_보안_비밀번호
+SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_GOOGLE_REDIRECTURI=http://localhost:4178/login/oauth2/code/google
+SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_GOOGLE_SCOPE=openid,email
+```
+
+설정 후 앱을 다시 실행한다. 처음 Google로 로그인하면 계정이 생성되고, 다음 로그인부터 기존 계정에 접속한다. 같은 이메일을 사용하는 기존 계정이 있다면 기존 이메일과 비밀번호로 로그인한다. Google 계정과 기존 계정의 연결은 별도 기능이다.
+
 ## 상담 API
 
 로컬에서는 이 디렉터리의 `.env`를 읽습니다. 배포 환경에서는 같은 이름의 환경 변수를 백엔드에 등록합니다.

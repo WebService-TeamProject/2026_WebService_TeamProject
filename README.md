@@ -29,3 +29,4 @@ npm --prefix frontend ci
    npm --prefix frontend run dev
    ```
 
+[Google 회원가입·로그인 설정](backend/backend/README.md#google-회원가입로그인)에서 로컬과 운영 콜백 주소를 확인할 수 있습니다.
