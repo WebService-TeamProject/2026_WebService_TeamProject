@@ -5,6 +5,7 @@ import {postAuthorization, postRequest, sharedPost, sharedPosts} from './post-ap
 import './styles.css';
 import {commentRequest, sharedComment} from './comment-api.js';
 import {requestChatReply} from './chat-api.js';
+import {likeRequest} from './like-api.js';
 
 const Ctx=createContext(null),useApp=()=>useContext(Ctx);
 const paths={leaf:<path d="M20 3C7 1 1 8 6 15c7 5 14-1 14-12ZM4 21 16 9"/>,chat:<><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H5l-3 2v-9.5a9.5 9.5 0 0 1 19-1Z"/><path d="M7 11h.01M11 11h.01M15 11h.01"/></>,spark:<path d="m12 3 2.6 6.4L21 12l-6.4 2.6L12 21l-2.6-6.4L3 12l6.4-2.6L12 3Z"/>,book:<path d="M12 5C8 3 5 3 2 4v15c4-1 7-1 10 1 3-2 6-2 10-1V4c-4-1-7-1-10 1Zm0 0v15"/>,user:<><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></>,pen:<><path d="m16 3 5 5L9 20l-6 1 1-6L16 3Z"/><path d="m13 6 5 5"/></>,lock:<><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></>,heart:<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/>,more:<><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></>,close:<path d="m6 6 12 12M18 6 6 18"/>,menu:<path d="M4 6h16M4 12h16M4 18h16"/>,flag:<><path d="M5 21V3m0 0c5-4 9 4 14 0v10c-5 4-9-4-14 0"/></>,logout:<><path d="M9 4H4v16h5M10 12h11m-4-4 4 4-4 4"/></>,plus:<path d="M12 5v14M5 12h14"/>,check:<path d="m5 12 4 4L19 6"/>,chevron:<path d="m8 10 4 4 4-4"/>,clock:<><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></>};
@@ -31,6 +32,7 @@ function App(){
     const ref = useRef(db), postVersion = useRef(0), credentials = useRef(null);
     const [postStatus, setPostStatus] = useState(sharedPosts ? 'loading' : 'ready');
     const [confirmBusy, setConfirmBusy] = useState(false);
+    const [likeStates, setLikeStates] = useState({});
     const [userId, setUserId] = useState(() => {
         if (sharedPosts) return null;
         try {
@@ -139,7 +141,53 @@ function App(){
             comments: data.comments.filter(comment => comment.id !== commentId)
         }));
     }
+    async function saveLike(postId, liked) {
+        if (!sharedPosts) {
+            commit(data => M.setLike(data, user.id, postId, liked));
+            return;
+        }
 
+        const account = credentials.current;
+
+        if (!account) {
+            throw Error('로그인이 필요합니다.');
+        }
+
+        const result = await likeRequest(postId.slice(3), {
+            method: liked ? 'POST' : 'DELETE',
+            authorization: account.authorization
+        });
+
+        if (credentials.current !== account) {
+            return;
+        }
+
+        setLikeStates(current => ({
+            ...current,
+            [postId]: result
+        }));
+    }
+
+    async function refreshLikes(postId) {
+        if (!sharedPosts) {
+            return;
+        }
+
+        const account = credentials.current;
+
+        const result = await likeRequest(postId.slice(3), {
+            authorization: account?.authorization
+        });
+
+        if (credentials.current !== account) {
+            return;
+        }
+
+        setLikeStates(current => ({
+            ...current,
+            [postId]: result
+        }));
+    }
     async function refreshComments(postId) {
         if (!sharedPosts) {
             return;
@@ -186,7 +234,10 @@ function App(){
     }
     useEffect(() => {
         if (!sharedPosts) return;
+
+        setLikeStates({});
         refreshPosts();
+
         window.addEventListener('focus', refreshPosts);
         return () => window.removeEventListener('focus', refreshPosts);
     }, [userId]);
@@ -262,7 +313,7 @@ function App(){
     const needUser=()=>{if(user)return true;go('/login?next='+encodeURIComponent(route.full));notify('로그인 후 이용해주세요.');return false;};
     const startChat=post=>{setModal(null);if(!user){go('/login?next='+encodeURIComponent('/chat/new'+(post?'?post='+post.id:'')));return;}let id;commit(d=>{const result=M.createChat(d,user.id,post);id=result.id;return result.db;});go('/chat/'+id,true);};
     const confirm=(title,body,onConfirm,label='삭제하기')=>setModal({type:'confirm',title,body,onConfirm,label});
-    const ctx={db,user,route,commit,getDb:()=>ref.current,notify,needUser,startChat,setModal,confirm,setUserId,signInToPosts,savePost,deletePost,postStatus,refreshPosts,refreshComments,createComment,updateComment,deleteComment,askChat};
+    const ctx={db,user,route,commit,getDb:()=>ref.current,notify,needUser,startChat,setModal,confirm,setUserId,signInToPosts,savePost,deletePost,postStatus,refreshPosts,refreshComments,createComment,updateComment,deleteComment,askChat,likeStates,refreshLikes,saveLike};
     const section=route.path.startsWith('/chat')?'ai':route.path.startsWith('/history')?'history':route.path.startsWith('/activity')?'activity':route.path.startsWith('/reports')?'reports':'community';
     let page;if(route.path==='/community'||route.path==='/')page=<Community/>;else if(route.path==='/login'||route.path==='/signup')page=<Auth key={route.path} signup={route.path==='/signup'}/>;else if(route.path==='/compose')page=<Compose key={route.query.get('edit')||'new'}/>;else if(route.path.startsWith('/posts/'))page=<PostDetail key={route.path} id={decodeURIComponent(route.path.split('/')[2]||'')}/>;else if(route.path==='/chat/new')page=<NewChat/>;else if(route.path.startsWith('/chat/'))page=<Chat key={route.path} id={route.path.split('/')[2]}/>;else if(route.path==='/chat')page=<ChatLanding/>;else if(route.path==='/history')page=<History/>;else if(route.path.startsWith('/history/'))page=<Chat key={route.path} id={route.path.split('/')[2]} readonly/>;else if(route.path==='/activity')page=<Activity/>;else if(route.path==='/reports')page=<Reports/>;else page=<Empty title="이 페이지를 찾을 수 없어요" action={<LinkButton to="/community">고민 목록으로</LinkButton>}>아래 버튼으로 이야기를 계속 둘러보세요.</Empty>;
     if (sharedPosts && (route.path.startsWith('/posts/') || route.query.has('edit')) && postStatus !== 'ready') {
@@ -291,7 +342,32 @@ function App(){
         }}>{modal.label}</Button></div></Dialog>}{modal?.type==='report'&&<ReportDialog post={modal.post}/ >}{modal?.type==='reportComplete'&&<Dialog title="신고가 접수되었어요" onClose={()=>setModal(null)}><div className="report-complete"><span className="empty-icon"><Icon name="check" size={30}/></span><p>알려주셔서 고마워요.<br/>신고 내용은 관리자가 확인할 수 있어요.</p></div><div className="dialog-actions"><Button onClick={()=>setModal(null)}>확인</Button></div></Dialog>}{modal?.type==='aiSource'&&<Dialog title="이 고민으로 AI 상담을 시작할까요?" onClose={()=>setModal(null)} wide><p className="dialog-description">{sharedPosts?'메시지를 보내면 선택한 게시글도 답변 생성을 위해 Gemini에 전달돼요.':'선택한 고민 내용을 확인하고 예시 대화를 시작해보세요.'}</p><div className="source-preview"><Pill>{modal.post.category}</Pill><h3>{modal.post.title}</h3><p>{modal.post.body}</p></div><div className="privacy"><Icon name="lock" size={16}/>새 상담은 다른 사용자에게 공개되지 않아요.</div><div className="dialog-actions"><Button secondary onClick={()=>setModal(null)}>취소</Button><Button onClick={()=>startChat(modal.post)}>상담 시작하기</Button></div></Dialog>}</Ctx.Provider>;
     }
 
-        function PostCard({post,mine=false}){const {db}=useApp();const likes=db.likes.filter(l=>l.postId===post.id).length,comments=db.comments.filter(c=>c.postId===post.id).length;return <article className="card post-card"><div className="post-meta"><Avatar/><span>익명</span>{mine&&<span className="mine-label">내 글</span>}<time dateTime={post.createdAt}>{date(post.createdAt)}</time><Pill>{post.category}</Pill></div><a href={'#/posts/'+post.id} className="post-title">{post.title}</a><p className="post-excerpt">{post.body}</p><div className="post-card-foot"><span><Icon name="heart" size={16}/>공감 {likes}</span><span><Icon name="chat" size={16}/>댓글 {comments}</span><small>따뜻한 이야기를 나눠주세요</small></div></article>;}
+        function PostCard({post,mine=false}) {
+            const {db,user,likeStates,refreshLikes} = useApp();
+            const [likeError,setLikeError] = useState('');
+
+            useEffect(() => {
+            if (!sharedPosts) return;
+
+            let active = true;
+            setLikeError('');
+
+            refreshLikes(post.id).catch(error => {
+            if (active) setLikeError(error.message);
+        });
+
+            return () => {
+            active = false;
+        };
+        }, [post.id, user?.id]);
+
+            const likes = sharedPosts
+            ? (likeStates[post.id]?.count ?? (likeError ? '—' : '…'))
+            : db.likes.filter(like => like.postId === post.id).length;
+
+            const comments = db.comments.filter(comment => comment.postId === post.id).length;
+
+            return <article className="card post-card"><div className="post-meta"><Avatar/><span>익명</span>{mine&&<span className="mine-label">내 글</span>}<time dateTime={post.createdAt}>{date(post.createdAt)}</time><Pill>{post.category}</Pill></div><a href={'#/posts/'+post.id} className="post-title">{post.title}</a><p className="post-excerpt">{post.body}</p><div className="post-card-foot"><span title={likeError || undefined}><Icon name="heart" size={16}/>공감 {likes}</span><span><Icon name="chat" size={16}/>댓글 {comments}</span><small>따뜻한 이야기를 나눠주세요</small></div></article>;}
 function Community(){const {db,user,startChat,postStatus,refreshPosts}=useApp(),[category,setCategory]=useState('전체');const posts=category==='전체'?db.posts:db.posts.filter(p=>p.category===category);return <><PageHead title="마음을 나누는 작은 쉼터" subtitle="누군가의 공감이 오늘을 조금 가볍게 해줄 거예요." action={<LinkButton to="/compose"><Icon name="pen" size={18}/>고민 작성하기</LinkButton>}/><div className="community-layout"><section className="feed"><div className="welcome"><div><span className="eyebrow">당신의 이야기를 기다려요</span><h2>혼자 담아두지 않아도<br/>괜찮아요.</h2><p>오늘의 고민을 익명으로 나눠보세요.</p></div><div className="welcome-art"><span className="art-orbit"/><Icon name="leaf" size={72}/><span className="art-dot"/></div></div><div className="category-tabs" role="group" aria-label="고민 카테고리">{M.CATEGORIES.map(c=><button key={c} className={'chip '+(category===c?'selected':'')} aria-pressed={category===c} onClick={()=>setCategory(c)}>{c}</button>)}<span className="list-count">{posts.length}개의 이야기</span></div>{postStatus === 'error' && <Empty title="게시글 서버에 연결하지 못했어요" action={<Button onClick={refreshPosts}>다시 시도</Button>}/>}
         <div className="post-list">{posts.length ? posts.map(p => <PostCard key={p.id} post={p} mine={!!user && p.userId === user.id}/>) :
             postStatus === 'loading' ? <Empty title="게시글을 불러오고 있어요"/> : postStatus === 'ready' && <div className="card"><Empty title="아직 나눠진 이야기가 없어요" action={<LinkButton to="/compose">첫 고민 나누기</LinkButton>}>이 카테고리의 첫 이야기를 들려주세요.</Empty></div>}</div></section><aside className="right-column"><div className="card ai-invite"><div className="invite-top"><span className="square-icon"><Icon name="spark" size={28}/></span><Pill>나만의 대화</Pill></div><h2>말하기 어려운 마음도<br/>편하게 꺼내보세요.</h2><p>누군가에게 공개하기 어려운 고민은<br/>AI와 조용히 이야기 나눌 수 있어요.</p><Button onClick={()=>startChat()}>AI와 이야기하기</Button></div><div className="card promises"><h3>함께 지키는 작은 약속</h3><hr/><p>서로의 마음을 판단하지 않아요.<br/>조언보다 공감의 말을 먼저 건네요.<br/>다른 사람의 이야기를 존중해요.</p><div className="privacy"><Icon name="lock" size={16}/>이곳에서는 모두 익명이에요.</div></div><p className="side-note">서두르지 않아도 괜찮아요.<br/>당신의 속도로 이야기해주세요.</p></aside></div></>;}
@@ -316,11 +392,12 @@ function Compose(){const {db,user,route,savePost,notify,confirm}=useApp(),id=rou
     function cancel(){const target=id?'/posts/'+id:'/community';if(form.title!== (p?.title||'')||form.body!== (p?.body||''))confirm('작성을 그만둘까요?','저장하지 않은 내용은 사라져요.',()=>go(target),'그만두기');else go(target);}return <><Breadcrumb title={id?'고민 수정':'고민 작성'}/><PageHead title={id?'이야기를 다듬어보세요':'어떤 마음으로 왔나요?'} subtitle="잘 정리된 이야기가 아니어도 괜찮아요."/><form className="card compose-card" onSubmit={submit}><div className="form-field"><label htmlFor="post-category">어떤 고민인가요?</label><div className="select-wrap"><select id="post-category" name="category" value={form.category} onChange={change}>{M.CATEGORIES.slice(1).map(c=><option key={c}>{c}</option>)}</select><Icon name="chevron" size={18}/></div></div><div className="form-field"><label htmlFor="post-title">제목</label><input id="post-title" name="title" value={form.title} onChange={change} maxLength={80} required placeholder="나누고 싶은 고민을 한 줄로 적어주세요"/><span className="field-count">{form.title.length} / 80</span></div><div className="form-field"><label htmlFor="post-body">고민 이야기</label><textarea id="post-body" name="body" value={form.body} onChange={change} maxLength={3000} required rows={10} placeholder="오늘 있었던 일, 요즘 자꾸 드는 생각… 편하게 적어주세요."/><span className="field-count">{form.body.length} / 3,000</span></div><div className="privacy"><Icon name="lock" size={17}/>다른 사람에게는 ‘익명’으로 표시돼요.</div>{error&&<p className="form-error" role="alert">{error}</p>}<div className="form-actions"><Button type="button" secondary disabled={busy} onClick={cancel}>취소</Button><Button type="submit" disabled={busy}>{id?'수정 내용 저장':'익명으로 이야기 나누기'}</Button></div></form></>;}
 
 function PostDetail({id}) {
-    const {db,user,commit,needUser,notify,confirm,setModal,deletePost,refreshComments,createComment} = useApp();
+    const {db,user,needUser,notify,confirm,setModal,deletePost,refreshComments,createComment,likeStates,refreshLikes,saveLike} = useApp();
     const p = db.posts.find(post => post.id === id);
     const [body,setBody] = useState('');
     const [error,setError] = useState('');
     const [busy,setBusy] = useState(false);
+    const [likeBusy,setLikeBusy] = useState(false);
 
     useEffect(() => {
         if (!sharedPosts) return;
@@ -332,12 +409,43 @@ function PostDetail({id}) {
             if (active) setError(error.message);
         });
 
+        refreshLikes(id).catch(error => {
+            if (active) setError(error.message);
+        });
+
         return () => {
             active = false;
         };
     }, [id, user?.id]);
 
-    if(!p)return <Empty title="이 이야기를 찾을 수 없어요" action={<LinkButton to="/community">고민 목록으로</LinkButton>}>삭제되었거나 존재하지 않는 게시글이에요.</Empty>;const own=!!user && user.id===p.userId,liked=db.likes.some(l=>l.postId===id&&l.userId===user?.id),likes=db.likes.filter(l=>l.postId===id).length,comments=db.comments.filter(c=>c.postId===id);function like(){if(!needUser())return;try{commit(d=>M.setLike(d,user.id,id,!liked));}catch(e){notify(e.message);}}async function submit(e) {
+    if(!p)return <Empty title="이 이야기를 찾을 수 없어요" action={<LinkButton to="/community">고민 목록으로</LinkButton>}>삭제되었거나 존재하지 않는 게시글이에요.</Empty>;
+    const own = !!user && user.id === p.userId;
+
+    const liked = sharedPosts
+        ? (likeStates[id]?.liked ?? false)
+        : db.likes.some(l => l.postId === id && l.userId === user?.id);
+
+    const likes = sharedPosts
+        ? (likeStates[id]?.count ?? 0)
+        : db.likes.filter(l => l.postId === id).length;
+
+    const comments = db.comments.filter(c => c.postId === id);
+
+    async function like() {
+        if (likeBusy || !needUser()) return;
+
+        setLikeBusy(true);
+
+        try {
+            await saveLike(id, !liked);
+        } catch (error) {
+            notify(error.message);
+        } finally {
+            setLikeBusy(false);
+        }
+    }
+
+    async function submit(e) {
         e.preventDefault();
         if (busy || !needUser()) return;
 
@@ -359,7 +467,7 @@ function PostDetail({id}) {
             setBusy(false);
         }
     }
-    return <><Breadcrumb title="고민 이야기"/><div className="community-layout detail-layout"><section className="feed"><article className="card detail-card"><div className="post-meta"><Avatar/><span>익명{own?' · 내 글':''}</span><time>{date(p.createdAt)}</time><Pill>{p.category}</Pill></div><h1>{p.title}</h1><p className="post-body">{p.body}</p><div className="detail-actions"><button className={'like-button '+(liked?'liked':'')} onClick={like} aria-pressed={liked}><Icon name="heart" size={18}/> {liked?'공감했어요':'공감하기'} {likes}</button><span className="comment-total">댓글 {comments.length}</span><div className="post-tools">{own&&<><a href={'#/compose?edit='+id}>수정</a><button onClick={()=>confirm('이 고민을 삭제할까요?','게시글을 삭제하면 되돌릴 수 없어요.',async ()=>{await deletePost(id);notify('게시글을 삭제했어요.');go('/community');})}>삭제</button></>}<button onClick={()=>{if(needUser())setModal({type:'report',post:p});}}>신고</button></div></div></article><section className="card comment-panel"><div className="section-title"><h2>따뜻한 한마디</h2><Pill>{comments.length}</Pill></div>{comments.length?<div className="comments">{comments.map(c=><Comment key={c.id} comment={c}/>)}</div>:<p className="empty-inline">아직 댓글이 없어요. 첫 공감의 말을 남겨주세요.</p>}<form className="comment-compose" onSubmit={submit}><label className="sr-only" htmlFor="new-comment">댓글 내용</label><textarea id="new-comment" disabled={busy} value={body} onChange={e=>setBody(e.target.value)} maxLength={1000} rows={2} placeholder={user?'따뜻한 한마디를 남겨주세요.':'로그인하고 따뜻한 한마디를 남겨주세요.'} required/><Button type="submit" disabled={busy}>{busy ? '등록 중…' : '등록'}</Button></form>{error&&<p role="alert" className="form-error">{error}</p>}</section></section><aside className="right-column"><div className="card detail-ai"><span className="square-icon"><Icon name="spark" size={28}/></span><h2>이 고민을 조금 더<br/>이야기하고 싶다면</h2><p>지금 읽고 있는 고민을 바탕으로<br/>나만의 AI 상담을 시작해보세요.</p><Button onClick={()=>setModal({type:'aiSource',post:p})}>이 고민으로 AI 상담</Button><div className="privacy"><Icon name="lock" size={16}/>상담 기록은 이 브라우저에 저장돼요.</div></div><div className="card kindness"><h3>말 한마디에도 힘이 있어요.</h3><p>서로를 존중하는 댓글로<br/>마음을 나눠주세요.</p></div></aside></div></>;}
+    return <><Breadcrumb title="고민 이야기"/><div className="community-layout detail-layout"><section className="feed"><article className="card detail-card"><div className="post-meta"><Avatar/><span>익명{own?' · 내 글':''}</span><time>{date(p.createdAt)}</time><Pill>{p.category}</Pill></div><h1>{p.title}</h1><p className="post-body">{p.body}</p><div className="detail-actions"><button className={'like-button '+(liked?'liked':'')} onClick={like} disabled={likeBusy || (sharedPosts && !likeStates[id])} aria-pressed={liked}><Icon name="heart" size={18}/> {likeBusy ? '처리 중…' : liked ? '공감했어요' : '공감하기'} {likes}</button><span className="comment-total">댓글 {comments.length}</span><div className="post-tools">{own&&<><a href={'#/compose?edit='+id}>수정</a><button onClick={()=>confirm('이 고민을 삭제할까요?','게시글을 삭제하면 되돌릴 수 없어요.',async ()=>{await deletePost(id);notify('게시글을 삭제했어요.');go('/community');})}>삭제</button></>}<button onClick={()=>{if(needUser())setModal({type:'report',post:p});}}>신고</button></div></div></article><section className="card comment-panel"><div className="section-title"><h2>따뜻한 한마디</h2><Pill>{comments.length}</Pill></div>{comments.length?<div className="comments">{comments.map(c=><Comment key={c.id} comment={c}/>)}</div>:<p className="empty-inline">아직 댓글이 없어요. 첫 공감의 말을 남겨주세요.</p>}<form className="comment-compose" onSubmit={submit}><label className="sr-only" htmlFor="new-comment">댓글 내용</label><textarea id="new-comment" disabled={busy} value={body} onChange={e=>setBody(e.target.value)} maxLength={1000} rows={2} placeholder={user?'따뜻한 한마디를 남겨주세요.':'로그인하고 따뜻한 한마디를 남겨주세요.'} required/><Button type="submit" disabled={busy}>{busy ? '등록 중…' : '등록'}</Button></form>{error&&<p role="alert" className="form-error">{error}</p>}</section></section><aside className="right-column"><div className="card detail-ai"><span className="square-icon"><Icon name="spark" size={28}/></span><h2>이 고민을 조금 더<br/>이야기하고 싶다면</h2><p>지금 읽고 있는 고민을 바탕으로<br/>나만의 AI 상담을 시작해보세요.</p><Button onClick={()=>setModal({type:'aiSource',post:p})}>이 고민으로 AI 상담</Button><div className="privacy"><Icon name="lock" size={16}/>상담 기록은 이 브라우저에 저장돼요.</div></div><div className="card kindness"><h3>말 한마디에도 힘이 있어요.</h3><p>서로를 존중하는 댓글로<br/>마음을 나눠주세요.</p></div></aside></div></>;}
 function Comment({comment:c}) {
     const {user,confirm,notify,updateComment,deleteComment} = useApp();
     const [editing,setEditing] = useState(false);
