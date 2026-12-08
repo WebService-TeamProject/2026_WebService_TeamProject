@@ -15,6 +15,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.example.jpabook.backend.Attachment.AttachmentService;
 
 import java.time.Instant;
 import java.util.List;
@@ -50,6 +51,9 @@ class PostControllerTest {
 
     @MockitoBean
     private UserDetailsService userDetailsService;
+
+    @MockitoBean
+    private AttachmentService attachmentService;
 
     @Test
     void returnsPostDetails() throws Exception {

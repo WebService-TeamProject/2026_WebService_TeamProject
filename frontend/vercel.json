@@ -39,6 +39,14 @@
     {
       "source": "/api/posts/:id/likes",
       "destination": "https://two026-webservice-teamproject.onrender.com/api/posts/:id/likes"
+    },
+    {
+      "source": "/api/posts/:id/attachments",
+      "destination": "https://two026-webservice-teamproject.onrender.com/api/posts/:id/attachments"
+    },
+    {
+      "source": "/api/attachments/:id/:action",
+      "destination": "https://two026-webservice-teamproject.onrender.com/api/attachments/:id/:action"
     }
-    ]
+  ]
 }

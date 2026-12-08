@@ -1,9 +1,11 @@
 package org.example.jpabook.backend.post;
 
+import org.example.jpabook.backend.Attachment.AttachmentService;
 import org.example.jpabook.backend.account.AccountRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
@@ -12,10 +14,12 @@ import java.util.List;
 public class PostService {
     private final PostRepository postRepository;
     private final AccountRepository accounts;
+    private final AttachmentService attachmentService;
 
-    public PostService(PostRepository postRepository, AccountRepository accounts) {
+    public PostService(PostRepository postRepository, AccountRepository accounts, AttachmentService attachmentService) {
         this.postRepository = postRepository;
         this.accounts = accounts;
+        this.attachmentService = attachmentService;
     }
 
     public List<PostResponse> listPosts() {
@@ -60,5 +64,12 @@ public class PostService {
 
     private static ResponseStatusException postNotFound() {
         return new ResponseStatusException(HttpStatus.NOT_FOUND, "게시글을 찾을 수 없어요.");
+    }
+
+    @Transactional
+    public PostResponse createpostfile(String email, PostRequest request, List<MultipartFile> files){
+        PostResponse post = createPost(email, request);
+        attachmentService.save(post.id(), files);
+        return post;
     }
 }
