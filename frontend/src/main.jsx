@@ -11,7 +11,7 @@ import {postRequest, sharedPost, sharedPosts} from './post-api.js';
 import {commentRequest, sharedComment} from './comment-api.js';
 import {requestChatReply} from './chat-api.js';
 import {likeRequest} from './like-api.js';
-import {currentSession, logIn, logOut} from './auth-api.js';
+import {currentSession, loginProviders, logIn, logOut} from './auth-api.js';
 import './styles.css';
 
 const Ctx = createContext(null);
@@ -2285,400 +2285,52 @@ async function hashPassword(value){
         .join('');
 }
 
-function Auth({signup}){
-    const {
-        db,
-        route,
-        commit,
-        setUserId,
-        signInToPosts,
-        notify
-    } = useApp();
-
-    const [form, setForm] = useState({
-        username: route.query.get('username') || '',
-        name: '',
-        email: '',
-        password: '',
-        confirm: ''
-    });
-
-    const [error, setError] = useState('');
-    const [busy, setBusy] = useState(false);
-    const [done, setDone] = useState(false);
-
+function Auth({signup}) {
+    const {db,route,commit,setUserId,signInToPosts,notify} = useApp();
+    const [form,setForm] = useState({username:route.query.get('username')||'',name:'',email:'',password:'',confirm:''});
+    const [error,setError] = useState('');
+    const [busy,setBusy] = useState(false);
+    const [done,setDone] = useState(false);
+    const [googleEnabled,setGoogleEnabled] = useState(false);
     const next = route.query.get('next') || '/community';
+    const googleResult = sharedPosts ? route.query.get('google') : null;
+    const googleError = googleResult === 'email-in-use'
+        ? '같은 이메일로 등록된 계정이 있어요. 기존 이메일과 비밀번호로 로그인해주세요.'
+        : googleResult === 'failed' ? 'Google 로그인에 실패했어요. 다시 시도해주세요.' : '';
+    const update = e => setForm({...form,[e.target.name]:e.target.value});
 
-    const update = e => setForm({
-        ...form,
-        [e.target.name]: e.target.value
-    });
+    useEffect(() => {
+        if (!sharedPosts) return;
+        let active = true;
+        loginProviders().then(providers => {
+            if (active) setGoogleEnabled(providers.google === true);
+        }).catch(() => {});
+        return () => { active = false; };
+    }, []);
 
-    async function submit(e){
-        e.preventDefault();
-        setError('');
-        setBusy(true);
-
-        try {
-            if (sharedPosts){
-                const account = await signInToPosts(
-                    form.username.trim(),
-                    form.password
-                );
-
-                notify(account.name + '님, 반가워요.');
-
-                go(
-                    next.startsWith('/') && !next.startsWith('//')
-                        ? next
-                        : '/community',
-                    true
-                );
-
-            } else if (signup){
-                if (!/^[a-zA-Z0-9_]{3,24}$/.test(form.username)){
-                    throw Error('아이디는 영문·숫자·밑줄 3~24자로 입력해주세요.');
-                }
-
-                if (form.password.length < 8){
-                    throw Error('비밀번호는 8자 이상 입력해주세요.');
-                }
-
-                if (form.password !== form.confirm){
-                    throw Error('비밀번호가 서로 달라요.');
-                }
-
-                if (!form.name.trim()){
-                    throw Error('이름을 입력해주세요.');
-                }
-
-                const passwordHash = await hashPassword(form.password);
-
-                commit(data => {
-                    if (data.users.some(person =>
-                        person.username === form.username
-                    )){
-                        throw Error('이미 사용 중인 아이디예요.');
-                    }
-
-                    if (data.users.some(person =>
-                        person.email.toLowerCase() === form.email.toLowerCase()
-                    )){
-                        throw Error('이미 등록된 이메일이에요.');
-                    }
-
-                    return {
-                        ...data,
-                        users: [
-                            ...data.users,
-                            {
-                                id: M.uid('u'),
-                                username: form.username,
-                                name: form.name.trim(),
-                                email: form.email.trim(),
-                                passwordHash,
-                                role: 'USER'
-                            }
-                        ]
-                    };
-                });
-
-                setDone(true);
-
-            } else {
-                const hash = await hashPassword(form.password);
-
-                const person = db.users.find(person =>
-                    person.username === form.username.trim()
-                    && person.passwordHash === hash
-                );
-
-                if (!person){
-                    throw Error('아이디 또는 비밀번호를 확인해주세요.');
-                }
-
-                setUserId(person.id);
-                notify(person.name + '님, 반가워요.');
-
-                go(
-                    next.startsWith('/') && !next.startsWith('//')
-                        ? next
-                        : '/community',
-                    true
-                );
-            }
-
-        } catch (error){
-            setError(error.message || '입력 내용을 확인해주세요.');
-
-        } finally {
-            setBusy(false);
+    async function submit(e){e.preventDefault();setError('');setBusy(true);try{
+        if (sharedPosts) {
+            const account = await signInToPosts(form.username.trim(), form.password);
+            notify(account.name + '님, 반가워요.');
+            go(next.startsWith('/') && !next.startsWith('//') ? next : '/community', true);
+        } else if(signup){if(!/^[a-zA-Z0-9_]{3,24}$/.test(form.username))throw Error('아이디는 영문·숫자·밑줄 3~24자로 입력해주세요.');if(form.password.length<8)throw Error('비밀번호는 8자 이상 입력해주세요.');if(form.password!==form.confirm)throw Error('비밀번호가 서로 달라요.');if(!form.name.trim())throw Error('이름을 입력해주세요.');const passwordHash=await hashPassword(form.password);commit(d=>{if(d.users.some(u=>u.username===form.username))throw Error('이미 사용 중인 아이디예요.');if(d.users.some(u=>u.email.toLowerCase()===form.email.toLowerCase()))throw Error('이미 등록된 이메일이에요.');return {...d,users:[...d.users,{id:M.uid('u'),username:form.username,name:form.name.trim(),email:form.email.trim(),passwordHash,role:'USER'}]};});setDone(true);}else{const hash=await hashPassword(form.password);const u=db.users.find(u=>u.username===form.username.trim()&&u.passwordHash===hash);if(!u)throw Error('아이디 또는 비밀번호를 확인해주세요.');setUserId(u.id);notify(u.name+'님, 반가워요.');go(next.startsWith('/')&&!next.startsWith('//')?next:'/community',true);}}catch(e){setError(e.message||'입력 내용을 확인해주세요.');}finally{setBusy(false);}}
+    if (sharedPosts && signup) {
+        const loginPath = '/login?next=' + encodeURIComponent(next);
+        if (!googleEnabled) {
+            return <Empty title="등록된 게시글 계정으로 로그인해주세요"
+                          action={<LinkButton to={loginPath}>로그인하기</LinkButton>}/>;
         }
+        return <Empty title="Google 계정으로 가입하세요"
+                      action={<a className="button primary" href="/oauth2/authorization/google">Google로 가입하기</a>}>
+            이미 계정이 있나요? <a href={'#' + loginPath}>로그인하기</a>
+        </Empty>;
     }
-
-    if (sharedPosts && signup){
-        return (
-            <Empty
-                title="등록된 게시글 계정으로 로그인해주세요"
-                action={
-                    <LinkButton
-                        to={'/login?next=' + encodeURIComponent(next)}
-                    >
-                        로그인하기
-                    </LinkButton>
-                }
-            />
-        );
-    }
-
-    if (done){
-        return (
-            <div className="auth-wrap auth-complete">
-                <div className="card auth-card">
-                    <Empty
-                        icon="check"
-                        title="가입 화면 체험을 완료했어요"
-                        action={
-                            <LinkButton
-                                to={
-                                    '/login?username='
-                                    + encodeURIComponent(form.username)
-                                    + '&next='
-                                    + encodeURIComponent(next)
-                                }
-                            >
-                                로그인하기
-                            </LinkButton>
-                        }
-                    >
-                        등록한 아이디로 로그인하고 이야기를 나눠보세요.
-                    </Empty>
-                </div>
-            </div>
-        );
-    }
-
-    return (
-        <div className="auth-wrap">
-            <div className="auth-intro">
-                <span className="auth-mark">
-                    <Icon name="leaf" size={56}/>
-                </span>
-
-                <span className="eyebrow">
-                    WELCOME TO YOUR LITTLE REST
-                </span>
-
-                <h1>
-                    {signup
-                        ? '나만의 작은 쉼터를\n만들어보세요.'
-                        : '잠깐, 쉬어가세요.'
-                    }
-                </h1>
-
-                <p>
-                    편하게 마음을 나누고,<br/>
-                    당신의 속도로 이야기를 이어가요.
-                </p>
-
-                <div className="privacy">
-                    <Icon name="lock" size={17}/>
-                    공개 화면에서는 익명으로 표시돼요.
-                </div>
-            </div>
-
-            <div className="card auth-card">
-                <h2>{signup ? '회원가입' : '로그인'}</h2>
-
-                <p className="auth-subtitle">
-                    {signup
-                        ? '마음을 나누기 위한 첫걸음이에요.'
-                        : '다시 만나 반가워요.'
-                    }
-                </p>
-
-                <form onSubmit={submit}>
-                    <div className="form-field">
-                        <label htmlFor="auth-id">
-                            {sharedPosts ? '이메일' : '아이디'}
-                        </label>
-
-                        <input
-                            autoComplete="username"
-                            type={sharedPosts ? 'email' : 'text'}
-                            id="auth-id"
-                            name="username"
-                            value={form.username}
-                            onChange={update}
-                            required
-                            maxLength={sharedPosts ? 100 : 24}
-                            placeholder={
-                                sharedPosts
-                                    ? 'name@example.com'
-                                    : signup
-                                        ? '영문·숫자·밑줄 3~24자'
-                                        : '아이디를 입력해주세요'
-                            }
-                        />
-                    </div>
-
-                    {signup && (
-                        <>
-                            <div className="form-field">
-                                <label htmlFor="auth-name">이름</label>
-
-                                <input
-                                    id="auth-name"
-                                    name="name"
-                                    value={form.name}
-                                    onChange={update}
-                                    required
-                                    maxLength={20}
-                                    placeholder="나에게만 표시할 이름"
-                                />
-                            </div>
-
-                            <div className="form-field">
-                                <label htmlFor="auth-email">이메일</label>
-
-                                <input
-                                    type="email"
-                                    id="auth-email"
-                                    name="email"
-                                    value={form.email}
-                                    onChange={update}
-                                    required
-                                    placeholder="name@example.com"
-                                />
-                            </div>
-                        </>
-                    )}
-
-                    <div className="form-field">
-                        <label htmlFor="auth-password">비밀번호</label>
-
-                        <input
-                            id="auth-password"
-                            type="password"
-                            name="password"
-                            autoComplete={
-                                signup ? 'new-password' : 'current-password'
-                            }
-                            value={form.password}
-                            onChange={update}
-                            required
-                            minLength={signup ? 8 : 1}
-                            placeholder={
-                                signup
-                                    ? '8자 이상 입력해주세요'
-                                    : '비밀번호를 입력해주세요'
-                            }
-                        />
-                    </div>
-
-                    {signup && (
-                        <div className="form-field">
-                            <label htmlFor="auth-confirm">
-                                비밀번호 확인
-                            </label>
-
-                            <input
-                                id="auth-confirm"
-                                type="password"
-                                name="confirm"
-                                autoComplete="new-password"
-                                value={form.confirm}
-                                onChange={update}
-                                required
-                                placeholder="한 번 더 입력해주세요"
-                            />
-                        </div>
-                    )}
-
-                    {error && (
-                        <p role="alert" className="form-error">
-                            {error}
-                        </p>
-                    )}
-
-                    <Button
-                        type="submit"
-                        className="full"
-                        disabled={busy}
-                    >
-                        {busy
-                            ? '확인하고 있어요…'
-                            : signup
-                                ? '가입하기'
-                                : '로그인'
-                        }
-                    </Button>
-                </form>
-
-                {sharedPosts ? (
-                    <p className="demo-notice">
-                        등록된 게시글 계정의 이메일과 비밀번호를 입력해주세요.
-                    </p>
-                ) : (
-                    <>
-                        <p className="auth-switch">
-                            {signup
-                                ? '이미 계정이 있나요?'
-                                : '처음 오셨나요?'
-                            }
-
-                            {' '}
-
-                            <a
-                                href={
-                                    '#/' + (signup ? 'login' : 'signup')
-                                    + '?next=' + encodeURIComponent(next)
-                                }
-                            >
-                                {signup ? '로그인' : '회원가입'}
-                            </a>
-                        </p>
-
-                        {!signup && (
-                            <div className="demo-accounts">
-                                <h3>예시 계정으로 화면 둘러보기</h3>
-
-                                <div>
-                                    {[
-                                        ['yejun', '예준'],
-                                        ['yechan', '예찬'],
-                                        ['admin', '관리자']
-                                    ].map(([id, label]) => (
-                                        <button
-                                            key={id}
-                                            className="chip"
-                                            onClick={() => setForm({
-                                                ...form,
-                                                username: id,
-                                                password: 'maeum123!'
-                                            })}
-                                        >
-                                            {label} 계정
-                                        </button>
-                                    ))}
-                                </div>
-
-                                <p>
-                                    아이디와 예시 비밀번호를 채워드려요.
-                                </p>
-                            </div>
-                        )}
-
-                        <p className="demo-notice">
-                            프론트 화면 체험용 계정이에요.<br/>
-                            실제 사용하는 개인정보·비밀번호는 입력하지 마세요.
-                        </p>
-                    </>
-                )}
-            </div>
-        </div>
-    );
-}
+    if(done)return <div className="auth-wrap auth-complete"><div className="card auth-card"><Empty icon="check" title="가입 화면 체험을 완료했어요" action={<LinkButton to={'/login?username='+encodeURIComponent(form.username)+'&next='+encodeURIComponent(next)}>로그인하기</LinkButton>}>등록한 아이디로 로그인하고 이야기를 나눠보세요.</Empty></div></div>;
+    return <div className="auth-wrap"><div className="auth-intro"><span className="auth-mark"><Icon name="leaf" size={56}/></span><span className="eyebrow">WELCOME TO YOUR LITTLE REST</span><h1>{signup?'나만의 작은 쉼터를\n만들어보세요.':'잠깐, 쉬어가세요.'}</h1><p>편하게 마음을 나누고,<br/>당신의 속도로 이야기를 이어가요.</p><div className="privacy"><Icon name="lock" size={17}/>공개 화면에서는 익명으로 표시돼요.</div></div><div className="card auth-card"><h2>{signup?'회원가입':'로그인'}</h2><p className="auth-subtitle">{signup?'마음을 나누기 위한 첫걸음이에요.':'다시 만나 반가워요.'}</p><form onSubmit={submit}><div className="form-field"><label htmlFor="auth-id">{sharedPosts ? '이메일' : '아이디'}</label><input autoComplete="username" type={sharedPosts ? 'email' : 'text'} id="auth-id" name="username" value={form.username} onChange={update} required maxLength={sharedPosts ? 100 : 24} placeholder={sharedPosts ? 'name@example.com' : signup ? '영문·숫자·밑줄 3~24자' : '아이디를 입력해주세요'}/></div>{signup&&<><div className="form-field"><label htmlFor="auth-name">이름</label><input id="auth-name" name="name" value={form.name} onChange={update} required maxLength={20} placeholder="나에게만 표시할 이름"/></div><div className="form-field"><label htmlFor="auth-email">이메일</label><input type="email" id="auth-email" name="email" value={form.email} onChange={update} required placeholder="name@example.com"/></div></>}<div className="form-field"><label htmlFor="auth-password">비밀번호</label><input id="auth-password" type="password" name="password" autoComplete={signup?'new-password':'current-password'} value={form.password} onChange={update} required minLength={signup?8:1} placeholder={signup?'8자 이상 입력해주세요':'비밀번호를 입력해주세요'}/></div>{signup&&<div className="form-field"><label htmlFor="auth-confirm">비밀번호 확인</label><input id="auth-confirm" type="password" name="confirm" autoComplete="new-password" value={form.confirm} onChange={update} required placeholder="한 번 더 입력해주세요"/></div>}{(error || googleError) && <p role="alert" className="form-error">{error || googleError}</p>}<Button type="submit" className="full" disabled={busy}>{busy?'확인하고 있어요…':signup?'가입하기':'로그인'}</Button></form>
+        {sharedPosts ? (googleEnabled ? <div className="auth-switch">
+            <a className="button secondary full" href="/oauth2/authorization/google">Google로 로그인</a>
+            <p>처음 오셨나요? <a href={'#/signup?next=' + encodeURIComponent(next)}>회원가입</a></p>
+        </div> : <p className="demo-notice">등록된 게시글 계정의 이메일과 비밀번호를 입력해주세요.</p>) : <><p className="auth-switch">{signup?'이미 계정이 있나요?':'처음 오셨나요?'} <a href={'#/'+(signup?'login':'signup')+'?next='+encodeURIComponent(next)}>{signup?'로그인':'회원가입'}</a></p>{!signup&&<div className="demo-accounts"><h3>예시 계정으로 화면 둘러보기</h3><div>{[['yejun','예준'],['yechan','예찬'],['admin','관리자']].map(([id,label])=><button key={id} className="chip" onClick={()=>setForm({...form,username:id,password:'maeum123!'})}>{label} 계정</button>)}</div><p>아이디와 예시 비밀번호를 채워드려요.</p></div>}<p className="demo-notice">프론트 화면 체험용 계정이에요.<br/>실제 사용하는 개인정보·비밀번호는 입력하지 마세요.</p></>}</div></div>;}
 
 function ChatLanding(){
     const {user, startChat, db} = useApp();

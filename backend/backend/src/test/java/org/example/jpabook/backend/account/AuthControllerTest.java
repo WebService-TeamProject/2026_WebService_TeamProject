@@ -33,6 +33,13 @@ class AuthControllerTest {
     private UserDetailsService users;
 
     @Test
+    void reportsGoogleUnavailableWithoutRegistration() throws Exception {
+        mvc.perform(get("/api/auth/providers"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.google").value(false));
+    }
+
+    @Test
     void restoresLoginFromSessionAndInvalidatesItOnLogout() throws Exception {
         var email = "session@example.com";
         var password = "test-password";

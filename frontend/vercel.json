@@ -9,6 +9,14 @@
       "destination": "https://two026-webservice-teamproject.onrender.com/api/auth/:path"
     },
     {
+      "source": "/oauth2/authorization/google",
+      "destination": "https://two026-webservice-teamproject.onrender.com/oauth2/authorization/google"
+    },
+    {
+      "source": "/login/oauth2/code/google",
+      "destination": "https://two026-webservice-teamproject.onrender.com/login/oauth2/code/google"
+    },
+    {
       "source": "/api/chat",
       "destination": "https://two026-webservice-teamproject.onrender.com/api/chat"
     },

@@ -5,6 +5,11 @@ export async function currentSession() {
     return response.json();
 }
 
+export async function loginProviders() {
+    const response = await fetch('/api/auth/providers', {cache: 'no-store'});
+    return response.ok ? response.json() : {google: false};
+}
+
 function csrfToken() {
     const prefix = 'XSRF-TOKEN=';
     return document.cookie.split('; ').find(cookie => cookie.startsWith(prefix))?.slice(prefix.length);

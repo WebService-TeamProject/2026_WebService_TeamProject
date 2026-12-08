@@ -2,9 +2,11 @@ package org.example.jpabook.backend.account;
 
 import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -16,6 +18,9 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
 
@@ -24,7 +29,29 @@ import org.springframework.security.web.authentication.logout.HttpStatusReturnin
 @SecurityScheme(name = "basicAuth", type = SecuritySchemeType.HTTP, scheme = "basic")
 public class SecurityConfig {
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http) {
+    SecurityFilterChain securityFilterChain(HttpSecurity http,
+                                            ObjectProvider<ClientRegistrationRepository> clients,
+                                            ObjectProvider<GoogleAccounts> googleAccounts) {
+        var registrations = clients.getIfAvailable();
+        if (registrations != null && registrations.findByRegistrationId("google") != null) {
+            var oidc = new OidcUserService();
+            var accounts = googleAccounts.getObject();
+            http.oauth2Login(login -> login
+                    .loginPage("/#/login")
+                    .userInfoEndpoint(userInfo -> userInfo.oidcUserService(request ->
+                            accounts.signIn(oidc.loadUser(request))))
+                    .successHandler((request, response, authentication) -> {
+                        response.setStatus(HttpStatus.SEE_OTHER.value());
+                        response.setHeader(HttpHeaders.LOCATION, "/#/community");
+                    })
+                    .failureHandler((request, response, failure) -> {
+                        boolean emailInUse = failure instanceof OAuth2AuthenticationException oauth
+                                && GoogleAccounts.EMAIL_IN_USE.equals(oauth.getError().getErrorCode());
+                        response.setStatus(HttpStatus.SEE_OTHER.value());
+                        response.setHeader(HttpHeaders.LOCATION,
+                                emailInUse ? "/#/login?google=email-in-use" : "/#/login?google=failed");
+                    }));
+        }
         return http
                 .csrf(CsrfConfigurer::spa)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
@@ -63,6 +90,7 @@ public class SecurityConfig {
     @Bean
     UserDetailsService userDetailsService(AccountRepository accounts) {
         return email -> accounts.findByEmail(email)
+                .filter(account -> account.passwordHash() != null)
                 .map(account -> User.withUsername(account.email())
                         .password(account.passwordHash())
                         .roles("USER")
