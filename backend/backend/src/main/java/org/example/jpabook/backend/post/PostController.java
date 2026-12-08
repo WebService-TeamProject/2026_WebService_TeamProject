@@ -3,15 +3,10 @@ package org.example.jpabook.backend.post;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.ResponseStatus;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
 
 import java.security.Principal;
 import java.util.List;
@@ -41,7 +36,7 @@ public class PostController {
         return postService.getPost(id);
     }
 
-    @PostMapping
+    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
     @SecurityRequirement(name = "basicAuth")
     public PostResponse createPost(@Valid @RequestBody PostRequest request, Principal principal) {
@@ -60,5 +55,12 @@ public class PostController {
     @SecurityRequirement(name = "basicAuth")
     public void deletePost(@PathVariable("id") Long id, Principal principal) {
         postService.deletePost(id, principal.getName());
+    }
+
+    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    @SecurityRequirement(name = "basicAuth")
+    public PostResponse createpostfile(@Valid @ModelAttribute PostRequest request, Principal principal) {
+        return postService.createpostfile(principal.getName(), request, request.files());
     }
 }

@@ -24,9 +24,13 @@ createServer(async (req, res) => {
 
     const isLikeApi = /^\/api\/posts\/\d+\/likes$/.test(url.pathname);
 
+    const isAttachmentApi =
+        /^\/api\/posts\/\d+\/attachments$/.test(url.pathname)
+        || /^\/api\/attachments\/\d+\/(download|preview)$/.test(url.pathname);
+
     const isAuthApi = /^\/api\/auth\/(me|login|logout)$/.test(url.pathname);
 
-    if (isPostApi || isCommentApi || isLikeApi || isAuthApi || url.pathname === '/api/chat') {
+    if (isPostApi || isCommentApi || isLikeApi || isAuthApi || isAttachmentApi || url.pathname === '/api/chat') {
         const upstream = request({
             hostname: '127.0.0.1',
             port: backendPort,
