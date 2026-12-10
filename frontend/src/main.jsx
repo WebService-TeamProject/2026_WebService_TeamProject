@@ -1024,6 +1024,8 @@ function App(){
         deleteComment,
         askChat,
         finishChat,
+        chatStatus,
+        refreshChats,
         likeStates,
         refreshLikes,
         saveLike
@@ -1087,7 +1089,7 @@ function App(){
         );
 
     } else if (route.path === '/activity'){
-        page = <Activity/>;
+        page = <Activity key={user?.id || 'guest'}/>;
 
     } else if (route.path === '/reports'){
         page = <Reports/>;
@@ -1123,7 +1125,6 @@ function App(){
         && (
             route.path.startsWith('/chat')
             || route.path.startsWith('/history')
-            || route.path === '/activity'
         )
     ){
         page = chatStatus === 'loading'
@@ -3103,38 +3104,149 @@ function Activity(){
         deletePost,
         confirm,
         notify,
-        startChat
+        startChat,
+        postStatus,
+        chatStatus,
+        refreshPosts,
+        refreshChats
     } = useApp();
+
+    const [reloadVersion, setReloadVersion] = useState(0);
+    const [statsVersion, setStatsVersion] = useState(0);
+    const [reloading, setReloading] = useState({
+        posts: sharedPosts,
+        chats: sharedPosts
+    });
+    const [counts, setCounts] = useState({});
+
+    const posts = user
+        ? db.posts.filter(post => post.userId === user.id)
+        : [];
+    const chats = user
+        ? db.chats.filter(chat => chat.userId === user.id)
+        : [];
+
+    const postsLoading = sharedPosts
+        && (reloading.posts || postStatus === 'loading');
+    const chatsLoading = sharedPosts
+        && (reloading.chats || chatStatus === 'loading');
+    const postsReady = !sharedPosts
+        || (!postsLoading && postStatus === 'ready');
+    const chatsReady = !sharedPosts
+        || (!chatsLoading && chatStatus === 'ready');
+
+    useEffect(() => {
+        if (!sharedPosts || !user){
+            return;
+        }
+
+        let active = true;
+        setReloading({posts: true, chats: true});
+
+        async function load(type){
+            try {
+                if (type === 'posts'){
+                    await refreshPosts();
+                } else {
+                    await refreshChats();
+                }
+            } finally {
+                if (active){
+                    setReloading(current => ({...current, [type]: false}));
+                }
+            }
+        }
+
+        load('posts');
+        load('chats');
+
+        return () => {
+            active = false;
+        };
+    }, [user?.id, reloadVersion]);
+
+    useEffect(() => {
+        if (!sharedPosts || !user || !postsReady){
+            return;
+        }
+
+        let active = true;
+        setCounts({});
+
+        async function loadCounts(){
+            const next = {};
+
+            await Promise.all(posts.map(async post => {
+                const id = post.id.slice(3);
+                const [likes, comments] = await Promise.allSettled([
+                    likeRequest(id),
+                    commentRequest('/posts/' + id + '/comments')
+                ]);
+
+                next[post.id] = {
+                    likes: likes.status === 'fulfilled'
+                        ? likes.value.count : null,
+                    comments: comments.status === 'fulfilled'
+                        ? comments.value.length : null
+                };
+            }));
+
+            if (active){
+                setCounts(next);
+            }
+        }
+
+        loadCounts();
+
+        return () => {
+            active = false;
+        };
+    }, [user?.id, db.posts, postsReady, statsVersion]);
 
     if (!user){
         return <Gate/>;
     }
 
-    const posts = db.posts.filter(post => post.userId === user.id);
-    const chats = db.chats.filter(chat => chat.userId === user.id);
+    const postCount = postsReady ? posts.length : postsLoading ? '…' : '—';
+    const chatCount = chatsReady ? chats.length : chatsLoading ? '…' : '—';
+    const statsFailed = sharedPosts && postsReady && posts.some(post =>
+        counts[post.id]?.likes === null
+        || counts[post.id]?.comments === null
+    );
 
-    const likes = db.likes.filter(like =>
-        posts.some(post => post.id === like.postId)
-    ).length;
+    let receivedLikes;
+
+    if (!sharedPosts){
+        receivedLikes = db.likes.filter(like =>
+            posts.some(post => post.id === like.postId)
+        ).length;
+    } else if (!postsReady){
+        receivedLikes = postsLoading ? '…' : '—';
+    } else if (posts.some(post => !counts[post.id])){
+        receivedLikes = '…';
+    } else if (posts.some(post => counts[post.id].likes === null)){
+        receivedLikes = '—';
+    } else {
+        receivedLikes = posts.reduce(
+            (total, post) => total + counts[post.id].likes, 0
+        );
+    }
 
     const tab = route.query.get('tab') === 'chats' ? 'chats' : 'posts';
+    const retryLists = () => setReloadVersion(value => value + 1);
+    const countText = value => value === null ? '—' : value ?? '…';
 
     return (
         <>
             <PageHead
                 title="내가 남긴 작은 이야기들"
                 subtitle="당신이 나눈 고민과 대화를 한곳에 모았어요."
-                action={
-                    <LinkButton to="/compose">
-                        고민 작성하기
-                    </LinkButton>
-                }
+                action={<LinkButton to="/compose">고민 작성하기</LinkButton>}
             />
 
             <div className="card profile-summary">
                 <div className="profile-identity">
                     <Avatar label={user.name.slice(0, 1)} large/>
-
                     <div>
                         <h2>{user.name}님의 작은 쉼터</h2>
                         <p>내가 남긴 마음을 한곳에서 살펴봐요.</p>
@@ -3144,126 +3256,121 @@ function Activity(){
                 <div className="stat-group">
                     <div className="stat">
                         <span>내 게시글</span>
-                        <strong>{posts.length}</strong>
+                        <strong>{postCount}</strong>
                     </div>
-
                     <div className="stat">
                         <span>나눈 상담</span>
-                        <strong>{chats.length}</strong>
+                        <strong>{chatCount}</strong>
                     </div>
-
                     <div className="stat">
                         <span>받은 공감</span>
-                        <strong>{likes}</strong>
+                        <strong>{receivedLikes}</strong>
                     </div>
                 </div>
             </div>
 
-            <div
-                className="activity-tabs"
-                role="group"
-                aria-label="내 활동 목록"
-            >
+            {statsFailed && (
+                <p className="form-error" role="alert">
+                    일부 공감·댓글 수를 불러오지 못했어요.{' '}
+                    <button
+                        type="button"
+                        className="text-button"
+                        onClick={() => setStatsVersion(value => value + 1)}
+                    >
+                        다시 조회
+                    </button>
+                </p>
+            )}
+
+            <div className="activity-tabs" role="group" aria-label="내 활동 목록">
                 <a
                     href="#/activity?tab=posts"
                     className={'chip ' + (tab === 'posts' ? 'selected' : '')}
                     aria-current={tab === 'posts' ? 'page' : undefined}
                 >
-                    내 게시글 {posts.length}
+                    내 게시글 {postCount}
                 </a>
-
                 <a
                     href="#/activity?tab=chats"
                     className={'chip ' + (tab === 'chats' ? 'selected' : '')}
                     aria-current={tab === 'chats' ? 'page' : undefined}
                 >
-                    내 상담 {chats.length}
+                    내 상담 {chatCount}
                 </a>
             </div>
 
             {tab === 'posts' ? (
-                <div className="my-post-list">
-                    {posts.length ? (
-                        posts.map(post => (
-                            <article
-                                className="card my-post"
-                                key={post.id}
-                            >
-                                <div className="my-post-meta">
-                                    <Pill>{post.category}</Pill>
-                                    <time>{date(post.createdAt)}</time>
+                postsLoading ? (
+                    <Empty title="내 게시글을 불러오고 있어요"/>
+                ) : !postsReady ? (
+                    <Empty
+                        title="내 게시글을 불러오지 못했어요"
+                        action={<Button onClick={retryLists}>다시 시도</Button>}
+                    />
+                ) : posts.length ? (
+                    <div className="my-post-list">
+                        {posts.map(post => {
+                            const likes = sharedPosts
+                                ? countText(counts[post.id]?.likes)
+                                : db.likes.filter(like => like.postId === post.id).length;
+                            const comments = sharedPosts
+                                ? countText(counts[post.id]?.comments)
+                                : db.comments.filter(comment => comment.postId === post.id).length;
 
-                                    <div className="post-tools">
-                                        <a
-                                            href={'#/compose?edit=' + post.id}
-                                        >
-                                            수정
-                                        </a>
-
-                                        <button
-                                            onClick={() => confirm(
-                                                '이 고민을 삭제할까요?',
-                                                '게시글을 삭제하면 되돌릴 수 없어요.',
-                                                async () => {
-                                                    await deletePost(post.id);
-                                                    notify('게시글을 삭제했어요.');
-                                                }
-                                            )}
-                                        >
-                                            삭제
-                                        </button>
+                            return (
+                                <article className="card my-post" key={post.id}>
+                                    <div className="my-post-meta">
+                                        <Pill>{post.category}</Pill>
+                                        <time>{date(post.createdAt)}</time>
+                                        <div className="post-tools">
+                                            <a href={'#/compose?edit=' + post.id}>수정</a>
+                                            <button
+                                                onClick={() => confirm(
+                                                    '이 고민을 삭제할까요?',
+                                                    '게시글을 삭제하면 되돌릴 수 없어요.',
+                                                    async () => {
+                                                        await deletePost(post.id);
+                                                        notify('게시글을 삭제했어요.');
+                                                    }
+                                                )}
+                                            >
+                                                삭제
+                                            </button>
+                                        </div>
                                     </div>
-                                </div>
 
-                                <a
-                                    className="post-title"
-                                    href={'#/posts/' + post.id}
-                                >
-                                    {post.title}
-                                </a>
-
-                                <div className="my-post-bottom">
-                                    <span>
-                                        공감 {
-                                        db.likes.filter(
-                                            like => like.postId === post.id
-                                        ).length
-                                    }
-                                        {' · '}
-                                        댓글 {
-                                        db.comments.filter(
-                                            comment =>
-                                                comment.postId === post.id
-                                        ).length
-                                    }
-                                    </span>
-
-                                    <a href={'#/posts/' + post.id}>
-                                        이야기 보기
+                                    <a className="post-title" href={'#/posts/' + post.id}>
+                                        {post.title}
                                     </a>
-                                </div>
-                            </article>
-                        ))
-                    ) : (
-                        <div className="card">
-                            <Empty
-                                title="아직 남긴 고민이 없어요"
-                                action={
-                                    <LinkButton to="/compose">
-                                        첫 고민 작성하기
-                                    </LinkButton>
-                                }
-                            >
-                                작은 이야기부터 편하게 나눠보세요.
-                            </Empty>
-                        </div>
-                    )}
-                </div>
+
+                                    <div className="my-post-bottom">
+                                        <span>공감 {likes} · 댓글 {comments}</span>
+                                        <a href={'#/posts/' + post.id}>이야기 보기</a>
+                                    </div>
+                                </article>
+                            );
+                        })}
+                    </div>
+                ) : (
+                    <div className="card">
+                        <Empty
+                            title="아직 남긴 고민이 없어요"
+                            action={<LinkButton to="/compose">첫 고민 작성하기</LinkButton>}
+                        >
+                            작은 이야기부터 편하게 나눠보세요.
+                        </Empty>
+                    </div>
+                )
+            ) : chatsLoading ? (
+                <Empty title="내 상담을 불러오고 있어요"/>
+            ) : !chatsReady ? (
+                <Empty
+                    title="내 상담을 불러오지 못했어요"
+                    action={<Button onClick={retryLists}>다시 시도</Button>}
+                />
             ) : chats.length ? (
                 <div className="history-grid">
-                    {chats.map(chat => (
-                        <HistoryCard key={chat.id} chat={chat}/>
-                    ))}
+                    {chats.map(chat => <HistoryCard key={chat.id} chat={chat}/>)}
                 </div>
             ) : (
                 <div className="card">
@@ -3271,9 +3378,7 @@ function Activity(){
                         icon="book"
                         title="아직 상담 기록이 없어요"
                         action={
-                            <Button onClick={() => startChat()}>
-                                첫 상담 시작하기
-                            </Button>
+                            <Button onClick={() => startChat()}>첫 상담 시작하기</Button>
                         }
                     >
                         당신의 이야기를 들려주세요.
