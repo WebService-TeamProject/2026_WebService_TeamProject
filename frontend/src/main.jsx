@@ -3593,7 +3593,6 @@ function Reports(){
 
 function AttachmentList({postid}){
     const [files, setFiles] = useState([]);
-    const [error, setError] = useState('');
 
     useEffect(() => {
         if (!sharedPosts || !postid.startsWith('db-')){
@@ -3602,26 +3601,17 @@ function AttachmentList({postid}){
 
         let active = true;
         setFiles([]);
-        setError('');
 
         fetch('/api/posts/' + postid.slice(3) + '/attachments', {
             credentials: 'same-origin',
             cache: 'no-store'
         })
-            .then(response => {
-                if (!response.ok){
-                    throw Error('첨부파일을 불러오지 못했어요.');
-                }
-                return response.json();
-            })
+            .then(response => response.ok ? response.json() : [])
+            // The optional section is shown only when the server returns files.
+            .catch(() => [])
             .then(result => {
                 if (active){
                     setFiles(result);
-                }
-            })
-            .catch(error => {
-                if (active){
-                    setError(error.message);
                 }
             });
 
@@ -3629,10 +3619,6 @@ function AttachmentList({postid}){
             active = false;
         };
     }, [postid]);
-
-    if (error){
-        return <p className="form-error" role="alert">{error}</p>;
-    }
 
     if (!files.length){
         return null;
