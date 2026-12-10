@@ -24,6 +24,9 @@ createServer(async (req, res) => {
 
     const isLikeApi = /^\/api\/posts\/\d+\/likes$/.test(url.pathname);
 
+    const isChatApi =
+        /^\/api\/chat(?:\/rooms(?:\/\d+(?:\/(?:messages|end))?)?)?$/.test(url.pathname);
+
     const isAttachmentApi =
         /^\/api\/posts\/\d+\/attachments$/.test(url.pathname)
         || /^\/api\/attachments\/\d+\/(download|preview)$/.test(url.pathname);
@@ -32,7 +35,7 @@ createServer(async (req, res) => {
     const isGoogleOAuth = url.pathname === '/oauth2/authorization/google' ||
         url.pathname === '/login/oauth2/code/google';
 
-    if (isPostApi || isCommentApi || isLikeApi || isAuthApi || isGoogleOAuth || isAttachmentApi || url.pathname === '/api/chat') {
+    if (isPostApi || isCommentApi || isLikeApi || isAuthApi || isGoogleOAuth || isAttachmentApi || isChatApi) {
         const upstream = request({
             hostname: '127.0.0.1',
             port: backendPort,

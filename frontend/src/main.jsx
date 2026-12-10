@@ -9,7 +9,7 @@ import {createRoot} from 'react-dom/client';
 import * as M from './model.js';
 import {postRequest, sharedPost, sharedPosts} from './post-api.js';
 import {commentRequest, sharedComment} from './comment-api.js';
-import {requestChatReply} from './chat-api.js';
+import {chatPayload, chatRequest, sharedChat} from './chat-api.js';
 import {likeRequest} from './like-api.js';
 import {currentSession, loginProviders, logIn, logOut} from './auth-api.js';
 import './styles.css';
@@ -286,14 +286,20 @@ function App(){
     const [initialDb] = useState(M.loadData);
 
     const [db, setDb] = useState(() =>
-        sharedPosts ? {...initialDb, posts: []} : initialDb
+        sharedPosts ? {...initialDb, posts: [], chats: []} : initialDb
     );
 
     const ref = useRef(db);
     const postVersion = useRef(0);
+    const chatVersion = useRef(0);
+    const creatingChat = useRef(false);
     const credentials = useRef(null);
 
     const [postStatus, setPostStatus] = useState(
+        sharedPosts ? 'loading' : 'ready'
+    );
+
+    const [chatStatus, setChatStatus] = useState(
         sharedPosts ? 'loading' : 'ready'
     );
 
@@ -337,6 +343,68 @@ function App(){
         return next;
     };
 
+    function applySharedChat(room, account){
+        if (credentials.current !== account){
+            return null;
+        }
+
+        const chat = sharedChat(room, account.id);
+        chatVersion.current++;
+        setChatStatus('ready');
+
+        commit(data => ({
+            ...data,
+            chats: data.chats.some(item => item.id === chat.id)
+                ? data.chats.map(item => item.id === chat.id ? chat : item)
+                : [chat, ...data.chats]
+        }));
+
+        return chat;
+    }
+
+    async function refreshChats(){
+        if (!sharedPosts){
+            return;
+        }
+
+        const version = ++chatVersion.current;
+        const account = credentials.current;
+
+        if (!account){
+            commit(data => ({...data, chats: []}));
+            setChatStatus('ready');
+            return;
+        }
+
+        setChatStatus('loading');
+
+        try {
+            const rooms = await chatRequest();
+
+            if (credentials.current !== account
+                    || version !== chatVersion.current){
+                return;
+            }
+
+            commit(data => ({
+                ...data,
+                chats: rooms.map(room => sharedChat(room, account.id))
+            }));
+            setChatStatus('ready');
+        } catch {
+            if (credentials.current === account
+                    && version === chatVersion.current){
+                setChatStatus('error');
+            }
+        }
+    }
+
+    useEffect(() => {
+        if (sharedPosts && sessionStatus === 'ready'){
+            refreshChats();
+        }
+    }, [userId, sessionStatus]);
+
     async function askChat(chat){
         if (!sharedPosts){
             await new Promise(resolve => setTimeout(resolve, 850));
@@ -349,13 +417,36 @@ function App(){
 
         const account = credentials.current;
 
-        if (account?.id !== chat.userId){
+        if (!account || account.id !== chat.userId){
             throw Error('로그인 후 상담할 수 있어요.');
         }
 
-        const reply = await requestChatReply(chat);
+        const room = await chatRequest('/' + chat.serverId + '/messages', {
+            method: 'POST',
+            data: chatPayload(chat)
+        });
 
-        return credentials.current === account ? reply : null;
+        return applySharedChat(room, account);
+    }
+
+    async function finishChat(id){
+        if (!sharedPosts){
+            commit(data => M.endChat(data, user.id, id));
+            return true;
+        }
+
+        const account = credentials.current;
+
+        if (!account){
+            throw Error('로그인 후 상담할 수 있어요.');
+        }
+
+        const chat = M.privateChat(ref.current, account.id, id);
+        const room = await chatRequest('/' + chat.serverId + '/end', {
+            method: 'POST'
+        });
+
+        return applySharedChat(room, account);
     }
 
     async function createComment(postId, body){
@@ -593,12 +684,15 @@ function App(){
         if (userId !== id){
             postVersion.current++;
             setPostStatus('loading');
+            chatVersion.current++;
+            setChatStatus('loading');
         }
 
         credentials.current = account;
 
         commit(data => ({
             ...data,
+            chats: userId === id ? data.chats : [],
             users: [
                 ...data.users.filter(person => person.id !== id),
                 account
@@ -647,6 +741,8 @@ function App(){
 
             credentials.current = null;
             postVersion.current++;
+            chatVersion.current++;
+            setChatStatus('ready');
 
             if (sharedPosts){
                 commit(data => ({
@@ -654,7 +750,8 @@ function App(){
                     posts: data.posts.map(post => ({
                         ...post,
                         userId: undefined
-                    }))
+                    })),
+                    chats: []
                 }));
             }
 
@@ -744,7 +841,11 @@ function App(){
     useEffect(() => {
         try {
             const stored = sharedPosts
-                ? {...db, posts: M.loadData().posts}
+                ? {
+                    ...db,
+                    posts: M.loadData().posts,
+                    chats: initialDb.chats.filter(chat => !chat.serverId)
+                }
                 : db;
 
             localStorage.setItem(M.STORAGE_KEY, JSON.stringify(stored));
@@ -820,7 +921,7 @@ function App(){
         return false;
     };
 
-    const startChat = post => {
+    const startChat = async post => {
         setModal(null);
 
         if (!user){
@@ -833,15 +934,56 @@ function App(){
             return;
         }
 
-        let id;
+        if (!sharedPosts){
+            let id;
+            commit(data => {
+                const result = M.createChat(data, user.id, post);
+                id = result.id;
+                return result.db;
+            });
+            go('/chat/' + id, true);
+            return;
+        }
 
-        commit(data => {
-            const result = M.createChat(data, user.id, post);
-            id = result.id;
-            return result.db;
-        });
+        if (chatStatus !== 'ready'){
+            go('/chat/new' + (post ? '?post=' + post.id : ''));
+            return;
+        }
 
-        go('/chat/' + id, true);
+        if (creatingChat.current){
+            return;
+        }
+
+        const account = credentials.current;
+
+        if (!account){
+            notify('로그인 후 상담할 수 있어요.');
+            return;
+        }
+
+        creatingChat.current = true;
+
+        try {
+            const room = await chatRequest('', {
+                method: 'POST',
+                data: post ? {postid: Number(post.id.slice(3))} : {}
+            });
+            const chat = applySharedChat(room, account);
+
+            if (chat){
+                go('/chat/' + chat.id, true);
+            }
+        } catch (error){
+            if (credentials.current === account){
+                notify(error.message || '상담방을 만들지 못했어요.');
+
+                if (route.path === '/chat/new'){
+                    go('/chat', true);
+                }
+            }
+        } finally {
+            creatingChat.current = false;
+        }
     };
 
     const confirm = (
@@ -881,6 +1023,7 @@ function App(){
         updateComment,
         deleteComment,
         askChat,
+        finishChat,
         likeStates,
         refreshLikes,
         saveLike
@@ -971,6 +1114,24 @@ function App(){
                 <Empty
                     title="게시글을 불러오지 못했어요"
                     action={<Button onClick={refreshPosts}>다시 시도</Button>}
+                />
+            );
+    }
+
+    if (
+        sharedPosts && user && chatStatus !== 'ready'
+        && (
+            route.path.startsWith('/chat')
+            || route.path.startsWith('/history')
+            || route.path === '/activity'
+        )
+    ){
+        page = chatStatus === 'loading'
+            ? <Empty title="상담 기록을 불러오고 있어요"/>
+            : (
+                <Empty
+                    title="상담 기록을 불러오지 못했어요"
+                    action={<Button onClick={refreshChats}>다시 시도</Button>}
                 />
             );
     }
@@ -1118,7 +1279,7 @@ function App(){
                         <span>마음, 쉼</span>
                         <span>
                             {sharedPosts
-                                ? '게시글은 공유됩니다. 댓글, 공감, 신고, 상담 기록은 이 브라우저에 저장돼요.'
+                                ? '게시글과 상담 기록은 서버에 저장돼요. 신고 기록은 이 브라우저에 저장돼요.'
                                 : '예시 데이터로 동작하는 화면입니다. 입력 내용은 이 브라우저에만 저장되며, AI 답변은 예시예요.'
                             }
                         </span>
@@ -2014,7 +2175,10 @@ function PostDetail({id}){
 
                         <div className="privacy">
                             <Icon name="lock" size={16}/>
-                            상담 기록은 이 브라우저에 저장돼요.
+                            {sharedPosts
+                                ? '상담 기록은 내 계정에 저장돼요.'
+                                : '상담 기록은 이 브라우저에 저장돼요.'
+                            }
                         </div>
                     </div>
 
@@ -2467,13 +2631,15 @@ function Chat({id, readonly = false}){
         confirm,
         startChat,
         getDb,
-        askChat
+        askChat,
+        finishChat
     } = useApp();
 
     const [text, setText] = useState('');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const [retry, setRetry] = useState(null);
+    const [pending, setPending] = useState(null);
     const bottom = useRef(null);
 
     let chat = null;
@@ -2533,6 +2699,23 @@ function Chat({id, readonly = false}){
         try {
             let current = M.privateChat(getDb(), owner, id);
 
+            if (sharedPosts){
+                const question = {
+                    id: M.uid('pending'),
+                    role: 'user',
+                    content,
+                    createdAt: new Date().toISOString()
+                };
+                setPending(question);
+                setText('');
+
+                await askChat({
+                    ...current,
+                    messages: [...current.messages, question]
+                });
+                return;
+            }
+
             if (!retryId){
                 const next = commit(data =>
                     M.appendMessage(data, owner, id, 'user', content)
@@ -2567,9 +2750,13 @@ function Chat({id, readonly = false}){
                 || '답변을 표시하지 못했어요. 다시 시도해주세요.'
             );
 
-            setRetry(messageId);
+            if (sharedPosts){
+                setText(content);
+            }
+            setRetry(sharedPosts ? null : messageId);
 
         } finally {
+            setPending(null);
             setBusy(false);
         }
     }
@@ -2625,7 +2812,10 @@ function Chat({id, readonly = false}){
 
                     <div className="privacy">
                         <Icon name="lock" size={15}/>
-                        이 브라우저에 저장되는 대화
+                        {sharedPosts
+                            ? '내 계정에 저장되는 대화'
+                            : '이 브라우저에 저장되는 대화'
+                        }
                     </div>
                 </aside>
 
@@ -2648,13 +2838,13 @@ function Chat({id, readonly = false}){
                                 onClick={() => confirm(
                                     '상담을 마칠까요?',
                                     '지금까지 나눈 이야기는 상담 기록에서 다시 볼 수 있어요.',
-                                    () => {
-                                        commit(data =>
-                                            M.endChat(data, user.id, id)
-                                        );
+                                    async () => {
+                                        const saved = await finishChat(id);
 
-                                        notify('상담을 마쳤어요. 기록에 보관했어요.');
-                                        go('/history/' + id);
+                                        if (saved){
+                                            notify('상담을 마쳤어요. 기록에 보관했어요.');
+                                            go('/history/' + id);
+                                        }
                                     },
                                     '상담 종료'
                                 )}
@@ -2683,7 +2873,7 @@ function Chat({id, readonly = false}){
                         aria-live="polite"
                         aria-relevant="additions"
                     >
-                        {chat.messages.map(message => (
+                        {[...chat.messages, ...(pending ? [pending] : [])].map(message => (
                             <div
                                 className={'message ' + message.role}
                                 key={message.id}
@@ -2797,7 +2987,7 @@ function Chat({id, readonly = false}){
 
                             <p>
                                 {sharedPosts
-                                    ? '대화 기록은 이 브라우저에 저장돼요. 답변을 만들기 위해 최근 메시지가 Groq 또는 Gemini로 전송되니 개인정보는 입력하지 마세요.'
+                                    ? '대화 기록은 내 계정에 저장돼요. 답변을 만들기 위해 최근 메시지가 Groq 또는 Gemini로 전송되니 개인정보는 입력하지 마세요.'
                                     : '대화 기록은 이 브라우저에 저장돼요. 이 화면에서는 시연용 예시 답변이 표시돼요.'
                                 }
                             </p>

@@ -70,6 +70,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/chat").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/posts/*/likes").authenticated()
                         .requestMatchers(HttpMethod.DELETE, "/api/posts/*/likes").authenticated()
+                        .requestMatchers("/api/chat/rooms", "/api/chat/rooms/**").authenticated()
                         .anyRequest().permitAll())
                 .formLogin(login -> login
                         .loginPage("/api/auth/login")
