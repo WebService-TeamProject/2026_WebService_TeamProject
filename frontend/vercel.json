@@ -21,6 +21,10 @@
       "destination": "https://two026-webservice-teamproject.onrender.com/api/chat"
     },
     {
+      "source": "/api/chat/:path*",
+      "destination": "https://two026-webservice-teamproject.onrender.com/api/chat/:path*"
+    },
+    {
       "source": "/api/posts",
       "destination": "https://two026-webservice-teamproject.onrender.com/api/posts"
     },
