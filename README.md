@@ -1,6 +1,6 @@
 # 마음, 쉼
 
-고민을 익명으로 나누는 웹서비스입니다. 게시글은 학교 MariaDB에 저장됩니다.
+고민을 익명으로 나누는 웹서비스입니다. 게시글은  MariaDB에 저장됩니다.
 
 **운영 사이트** [마음, 쉼 바로가기](https://2026webserviceteamproject-frontend.vercel.app)
 
