@@ -1,7 +1,9 @@
 package org.example.jpabook.backend.post;
 
 import org.example.jpabook.backend.Attachment.AttachmentService;
+import org.example.jpabook.backend.Like.LikeRepository;
 import org.example.jpabook.backend.account.AccountRepository;
+import org.example.jpabook.backend.comment.CommentRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,11 +17,16 @@ public class PostService {
     private final PostRepository postRepository;
     private final AccountRepository accounts;
     private final AttachmentService attachmentService;
+    private final CommentRepository commentRepository;
+    private final LikeRepository likeRepository;
 
-    public PostService(PostRepository postRepository, AccountRepository accounts, AttachmentService attachmentService) {
+    public PostService(PostRepository postRepository, AccountRepository accounts, AttachmentService attachmentService,
+                       CommentRepository commentRepository, LikeRepository likeRepository) {
         this.postRepository = postRepository;
         this.accounts = accounts;
         this.attachmentService = attachmentService;
+        this.commentRepository = commentRepository;
+        this.likeRepository = likeRepository;
     }
 
     public List<PostResponse> listPosts(String keyword) {
@@ -54,7 +61,11 @@ public class PostService {
 
     @Transactional
     public void deletePost(Long id, String email) {
-        postRepository.delete(getOwnedPost(id, email));
+        var post = getOwnedPost(id, email);
+        attachmentService.delete(id);
+        commentRepository.deleteByPostid(id);
+        likeRepository.deleteByPostid(id);
+        postRepository.delete(post);
     }
 
     private Post getOwnedPost(Long id, String email) {

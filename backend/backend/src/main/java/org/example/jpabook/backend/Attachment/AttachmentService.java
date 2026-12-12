@@ -74,6 +74,17 @@ public class AttachmentService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "JPG, PNG, PDF 파일만 등록할 수 있습니다.");
         }
     }
+    public void delete(Long postid){
+        try {
+            for(Attachment file : attachmentRepository.findByPostidOrderByIdAsc(postid)){
+                Files.deleteIfExists(upload.resolve(file.getStoredname()));
+            }
+        }
+        catch(IOException error) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "첨부파일을 삭제하지 못했습니다.", error);
+        }
+        attachmentRepository.deleteByPostid(postid);
+    }
 
     public List<AttachmentResponse> list(Long postid){
         return attachmentRepository.findByPostidOrderByIdAsc(postid).stream().map(AttachmentResponse::from).toList();
