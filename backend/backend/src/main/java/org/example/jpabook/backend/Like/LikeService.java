@@ -25,8 +25,8 @@ public class LikeService {
         if(email == null){
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "로그인이 필요합니다.");
         }
-        Account account = accountRepository.findByEmail(email).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "회원을 찾을 수 없습니."));
-        postRepository.findById(postid).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "게시글을 찾을 수 없습니다."));
+        Account account = accountRepository.findByEmail(email).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "회원을 찾을 수 없습니다."));
+        postRepository.findById(postid).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "게시글을 찾을 수 없습니다."));
         boolean exists = likeRepository.findByUseridAndPostid((account.getId()),postid).isPresent();
 
         if(!exists){
