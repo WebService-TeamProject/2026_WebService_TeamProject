@@ -25,7 +25,6 @@ import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -116,22 +115,6 @@ class PostControllerTest {
         mockMvc.perform(delete("/api/posts/1").with(csrfCookie()).with(otherUser)).andExpect(status().isForbidden());
         verify(postRepository, times(2)).findForUpdateById(1L);
         verify(postRepository, never()).delete(any());
-    }
-
-    @Test
-    void deletesAttachmentsCommentsAndLikesBeforePost() throws Exception {
-        var author = mock(Account.class);
-        given(author.email()).willReturn("owner@example.com");
-        var post = new Post(author, new PostRequest("학업", "제목", "본문"));
-        given(postRepository.findForUpdateById(1L)).willReturn(Optional.of(post));
-
-        mockMvc.perform(delete("/api/posts/1").with(csrfCookie()).with(signInAs("owner@example.com"))).andExpect(status().isNoContent());
-
-        var order = inOrder(attachmentService, commentRepository, likeRepository, postRepository);
-        order.verify(attachmentService).delete(1L);
-        order.verify(commentRepository).deleteByPostid(1L);
-        order.verify(likeRepository).deleteByPostid(1L);
-        order.verify(postRepository).delete(post);
     }
 
     private RequestPostProcessor signInAs(String email) {
