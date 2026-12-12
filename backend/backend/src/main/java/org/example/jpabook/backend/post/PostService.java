@@ -22,8 +22,11 @@ public class PostService {
         this.attachmentService = attachmentService;
     }
 
-    public List<PostResponse> listPosts() {
-        return postRepository.findAllByOrderByCreatedAtDescIdDesc();
+    public List<PostResponse> listPosts(String keyword) {
+        if((keyword == null) || keyword.isBlank()){
+            return postRepository.findAllByOrderByCreatedAtDescIdDesc();
+        }
+        return postRepository.findByTitleContainingOrBodyContainingOrderByCreatedAtDescIdDesc(keyword, keyword);
     }
 
     public List<PostResponse> listMyPosts(String email) {

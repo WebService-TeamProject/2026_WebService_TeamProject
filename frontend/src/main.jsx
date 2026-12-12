@@ -1490,14 +1490,43 @@ function Community(){
         user,
         startChat,
         postStatus,
-        refreshPosts
+        refreshPosts,
+        notify
     } = useApp();
 
     const [category, setCategory] = useState('전체');
+    const [keyword, setKeyword] = useState('');
+    const [found, setFound] = useState(null);
 
-    const posts = category === '전체'
-        ? db.posts
-        : db.posts.filter(post => post.category === category);
+    const posts = db.posts.filter(post =>
+        (category === '전체' || post.category === category)
+        && (!found || found.ids.has(post.id))
+    );
+
+    async function search(event){
+        event.preventDefault();
+        const word = keyword.trim();
+
+        if (!word){
+            setFound(null);
+            return;
+        }
+
+        try {
+            const rows = sharedPosts
+                ? (await postRequest('?keyword=' + encodeURIComponent(word))).map(post => sharedPost(post))
+                : db.posts.filter(post => post.title.includes(word) || post.body.includes(word));
+
+            setFound({word, ids: new Set(rows.map(post => post.id))});
+        } catch (error) {
+            notify(error.message);
+        }
+    }
+
+    function clearSearch(){
+        setKeyword('');
+        setFound(null);
+    }
 
     return (
         <>
@@ -1534,6 +1563,25 @@ function Community(){
                         </div>
                     </div>
 
+                    <form className="post-search" role="search" onSubmit={search}>
+                        <input
+                            type="search"
+                            value={keyword}
+                            onChange={event => setKeyword(event.target.value)}
+                            placeholder="제목이나 내용으로 검색"
+                            aria-label="게시글 검색"
+                            maxLength={50}
+                        />
+
+                        <Button type="submit">검색</Button>
+
+                        {found && (
+                            <Button type="button" secondary onClick={clearSearch}>
+                                전체 보기
+                            </Button>
+                        )}
+                    </form>
+
                     <div
                         className="category-tabs"
                         role="group"
@@ -1554,6 +1602,7 @@ function Community(){
                         ))}
 
                         <span className="list-count">
+                            {found && `'${found.word}' 검색 결과 `}
                             {posts.length}개의 이야기
                         </span>
                     </div>
@@ -1580,6 +1629,12 @@ function Community(){
                             ))
                         ) : postStatus === 'loading' ? (
                             <Empty title="게시글을 불러오고 있어요"/>
+                        ) : found ? (
+                            <div className="card">
+                                <Empty title="검색 결과가 없어요">
+                                    다른 단어로 검색해보세요.
+                                </Empty>
+                            </div>
                         ) : postStatus === 'ready' && (
                             <div className="card">
                                 <Empty

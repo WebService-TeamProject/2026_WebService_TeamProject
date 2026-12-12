@@ -21,8 +21,8 @@ public class PostController {
     }
 
     @GetMapping
-    public List<PostResponse> listPosts() {
-        return postService.listPosts();
+    public List<PostResponse> listPosts(@RequestParam(name = "keyword", required = false) String keyword){
+        return postService.listPosts(keyword);
     }
 
     @GetMapping("/mine")

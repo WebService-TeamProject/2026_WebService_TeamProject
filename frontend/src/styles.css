@@ -24,3 +24,4 @@ input,textarea,select{border:1px solid var(--line);border-radius:16px;background
 .brand-mark,.welcome-art,.auth-mark{line-height:0}
 .brand-mark>.icon-leaf,.welcome-art>.icon-leaf,.auth-mark>.icon-leaf{place-self:center;margin:0}
 .reminder>.icon-leaf{align-self:flex-start;margin:0}
+.post-search{display:flex;gap:8px;margin-bottom:14px}.post-search>input{flex:1;min-width:0}
